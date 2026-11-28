@@ -1,20 +1,78 @@
-This app provides a Speech-to-text feature for non-touch flip phones. (Kyocera and Sonim phones have been tested, but not all models are guaranteed to work.) Once installed properly: with the cursor in a text field, you can simply hold a button of your choice while talking, then when you let go, it transcribes it, then types it in.
-Instructions for installing on Kyocera E4610:
-1.	Install TurboVoice by sideloading the APK or install directly from Android studio.
-2.	It should open right away with a page of setting’s to set.
-3.	Click on the “accessibility” button, scroll to “TurboVoice”, select, hit down key, then hit up key, then hit OK. Scroll down and click on the OK button.
-4.	Back out to the main menu again, click on “overlay settings” scroll down and click on “Special access”, select “draw over other apps”, select “turbovoice” click up, then click back down, to select “permit drawing”, ensure that it now says “ON”.
-5.	Grant microphone and storage access permissions.
-6.	Optional: you can grant SMS permission, and set the “provisioning phone number” if you want to be able to set the API key remotely. (See below for more details)
-7.	Set the trigger key. Press the button that you want to push to start the transcribing, it will automatically remember the key, and return to the Main menu.
+# TurboVoice
 
- 	This app is using Groq’s API Whisper Speech-to-text service. You will need a Groq API key to make it work. There are two methods for entering the API key into the app.
-1.	Copy and paste the key into the text file found in: Internal storage/Turbo key/ (you may need to restart the phone for this to show up.)
-2.	You can set the key remotely by sending it from a Phone number that matches what you enter in step 6. Above. The API key needs encoded using Base64 format (base64encode.org) then prefixed like follows: TURBOVOICE_SETUP:put your encoded api key here. Send this encoded and prefixed text to the phone that you are setting up, TuboVoice will read it and the Speech-to-text should start working.
+This app provides a Speech-to-text feature for non-touch flip phones. (Kyocera and Sonim phones have been tested, but not all models are guaranteed to work.) Once installed properly: with the cursor in a text field, you can simply hold a button of your choice while talking, then when you let go, it transcribes it, then types it in.
+
+- Package name: `com.turbovoice.app`
+- Repo and releases: https://github.com/Ben-Showalter/TurboVoice
+
+## Installing (Kyocera E4610 steps)
+
+1. Install TurboVoice by sideloading the APK, or install directly from Android Studio.
+2. It should open right away with a page of settings to set. Each line at the top shows ✓ or ✗ for one setting.
+3. Select **Open Accessibility Settings**, scroll to "TurboVoice", select, hit down key, then hit up key, then hit OK. Scroll down and click on the OK button.
+4. Back out to TurboVoice again, select **Open Overlay Permission Settings**, scroll down and click on "Special access", select "Draw over other apps", select "TurboVoice", click up, then click back down to select "Permit drawing", and ensure that it now says "ON". (Optional: this only shows the "Listening…" indicator.)
+5. Select **Grant Microphone Permission** and **Grant Storage Access**, and allow each.
+6. Optional: select **Grant SMS Permission (optional)** and **Set Trusted Provisioning Number** if you want to be able to set the API key remotely. (See "Groq API key" below.)
+7. Select **Set Trigger Key**, then press the button that you want to hold to start transcribing. It will automatically remember the key and return to the main screen. (**Clear Trigger Key** turns voice input off.)
+
+**Android 10 phones (Kyocera E4811):** TurboVoice can't read the API key file on Android 10, even with storage granted, until legacy storage is turned on over adb. Run the commands in "Setup over adb" below. The `LEGACY_STORAGE` and `force-stop` lines are the ones that matter. Run them again if the "Groq API key set" line goes back to ✗ after a reboot.
+
+## Groq API key
+
+This app uses Groq's Whisper Speech-to-text API. You will need a Groq API key (free at https://console.groq.com/keys). There are two ways to put the key into the app:
+
+1. Paste the key into the text file `Internal storage/Turbo Key/groq_api_key.txt`. The folder name has a space and a capital K. TurboVoice creates the folder and an empty file once storage access is granted. You may need to restart the phone for it to show up on a computer. Save the file as plain text with only the key in it. Windows Notepad's "UTF-8 with BOM" adds an invisible character at the start that breaks the key.
+2. Set the key remotely by text message, sent from the phone number you entered with **Set Trusted Provisioning Number** (step 6 above). Encode the API key in Base64 (for example at base64encode.org), then put this prefix in front of it: `TURBOVOICE_SETUP:<your encoded API key>`. Send that text to the phone you are setting up. TurboVoice reads it, saves the key to the file above, and Speech-to-text should start working. This also needs storage access.
+
+## Setup over adb
+
+Every permission can also be set from a computer. Run these one line at a time from the computer's terminal, not inside `adb shell`. More commands and troubleshooting are in the [Flip-DumbPhoneGuide adb list](https://github.com/Ben-Showalter/Flip-DumbPhoneGuide/blob/main/docs/adb.md).
+
+```
+adb shell pm grant com.turbovoice.app android.permission.RECORD_AUDIO
+adb shell pm grant com.turbovoice.app android.permission.RECEIVE_SMS
+adb shell pm grant com.turbovoice.app android.permission.READ_EXTERNAL_STORAGE
+adb shell pm grant com.turbovoice.app android.permission.WRITE_EXTERNAL_STORAGE
+adb shell appops set --uid com.turbovoice.app LEGACY_STORAGE allow
+adb shell appops set --uid com.turbovoice.app MANAGE_EXTERNAL_STORAGE allow
+adb shell am force-stop com.turbovoice.app
+adb shell appops set com.turbovoice.app SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.turbovoice.app REQUEST_INSTALL_PACKAGES allow
+adb shell dumpsys deviceidle whitelist +com.turbovoice.app
+adb shell "S=com.turbovoice.app/com.turbovoice.app.TurboVoiceAccessibilityService; C=$(settings get secure enabled_accessibility_services); case $C in *$S*) N=$C;; null|'') N=$S;; *) N=$C:$S;; esac; settings put secure enabled_accessibility_services $N; settings put secure accessibility_enabled 1"
+```
+
+- **"Unknown operation string" or "Unknown permission" errors:** a line that doesn't apply to the phone's Android version prints one of these. That's harmless. `MANAGE_EXTERNAL_STORAGE` is Android 11+ only, and the two storage grants are Android 10 and older.
+- **Order:** keep the `force-stop` line before the accessibility line. Force-stop applies the storage change, but it also turns the accessibility service off.
+- **Accessibility line:** the last line adds TurboVoice to the accessibility services that are already on, without turning the others off. It's written for Windows. On Mac/Linux, use single quotes instead of the double quotes.
+
+For a website installer that runs commands on the phone, the same setup in installer format:
+
+```
+# TurboVoice setup, run top to bottom after installing.
+
+# Microphone, SMS key setup, and reading the API key file
+grant {package} android.permission.RECORD_AUDIO android.permission.RECEIVE_SMS android.permission.READ_EXTERNAL_STORAGE android.permission.WRITE_EXTERNAL_STORAGE
+
+# Lets the app read Internal storage/Turbo Key on Android 10; force-stop applies it
+sdk 29+: appops set --uid {package} LEGACY_STORAGE allow
+# API key folder on Android 11 and newer
+sdk 30+: appops set --uid {package} MANAGE_EXTERNAL_STORAGE allow
+am force-stop {package}
+
+# "Listening…" bubble, in-app updates, and staying awake in the background
+appops set {package} SYSTEM_ALERT_WINDOW allow
+sdk 26+: appops set {package} REQUEST_INSTALL_PACKAGES allow
+dumpsys deviceidle whitelist +{package}
+
+# Hold-to-talk key in any app - after the force-stop, which turns it off
+sdk 33+: appops set {package} ACCESS_RESTRICTED_SETTINGS allow
+enable-accessibility {package}/.TurboVoiceAccessibilityService
+```
 
 ## In-app updates
 
-TurboVoice updates itself from this repo's GitHub Releases, the same way FlipLaunch does. Each time you open the TurboVoice app, it checks about once a week and asks whether to install a newer version. The "Check for Updates" button at the bottom of the main screen checks right away. Wi-Fi is preferred for the download. The first time you install an update, Android asks you to allow "Install unknown apps" for TurboVoice.
+TurboVoice updates itself from this repo's GitHub Releases, the same way FlipLaunch does. Each time you open the TurboVoice app, it checks about once a week and asks whether to install a newer version. The **Check for Updates** button at the bottom of the main screen checks right away. Wi-Fi is preferred for the download. The first time you install an update, Android asks you to allow "Install unknown apps" for TurboVoice.
 
 ## Publishing a release
 
