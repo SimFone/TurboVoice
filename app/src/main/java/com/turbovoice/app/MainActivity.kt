@@ -15,6 +15,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import com.turbovoice.app.voice.KeyShare
 import com.turbovoice.app.voice.VoiceSettings
 
 class MainActivity : AppCompatActivity() {
@@ -77,6 +78,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshStatus()
+        // Another Turbo app or the MDM may have a newer voice setup.
+        KeyShare.syncAsync(this) { changed -> if (changed && !isFinishing) refreshStatus() }
         maybeCheckForUpdate()
     }
 

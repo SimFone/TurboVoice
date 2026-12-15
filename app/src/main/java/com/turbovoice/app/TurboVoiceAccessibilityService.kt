@@ -23,6 +23,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import android.widget.Toast
+import com.turbovoice.app.voice.KeyShare
+import com.turbovoice.app.voice.ManagedConfig
 import com.turbovoice.app.voice.VoiceSettings
 import com.turbovoice.app.voice.WhisperVoiceInputHelper
 
@@ -91,10 +93,16 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
 
+    private var mdmReceiver: android.content.BroadcastReceiver? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         voiceHelper = WhisperVoiceInputHelper(this)
         VoiceSettings.forgetGroqSettings(this)
+        // One voice setup for all the Turbo apps: copy a newer one, and follow the MDM's.
+        KeyShare.syncAsync(this)
+        ManagedConfig.unregister(this, mdmReceiver)
+        mdmReceiver = ManagedConfig.register(this)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         vibrator = getSystemService(VIBRATOR_SERVICE) as? Vibrator
 
@@ -140,7 +148,10 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount == 0 && !isRecording) {
-                    if (VoiceSettings.hasApiKey(this)) startRecording() else offerVoiceSetup()
+                    if (VoiceSettings.hasApiKey(this)) startRecording() else {
+                        KeyShare.syncAsync(this) // another Turbo app may have one; the next press uses it
+                        offerVoiceSetup()
+                    }
                 }
             }
             KeyEvent.ACTION_UP -> {
@@ -439,6 +450,12 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        ManagedConfig.unregister(this, mdmReceiver)
+        mdmReceiver = null
+        super.onDestroy()
+    }
 
     companion object {
         private const val TAG = "TurboVoiceService"
