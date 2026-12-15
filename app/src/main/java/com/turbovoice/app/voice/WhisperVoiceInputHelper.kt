@@ -1,4 +1,14 @@
-package com.turbovoice.app
+// From TurboType (github.com/Ben-Showalter/TurboType), branch claude/fireworks-voice,
+// app/src/main/java/com/turbotype/app/voice/WhisperVoiceInputHelper.kt (itself from TurboText's
+// GroqVoiceInputHelper). Modified for TurboVoice:
+//  - package name and log tag;
+//  - no vibration here: TurboVoice's accessibility service buzzes when recording starts and when
+//    the text lands (vibrateShort), as it did with Groq;
+//  - AudioTrimmer is TurboVoice's own (com.turbovoice.app);
+//  - "No voice key" is also the service's cue to offer the setup screen.
+package com.turbovoice.app.voice
+
+import com.turbovoice.app.AudioTrimmer
 
 import android.content.Context
 import android.media.MediaRecorder
@@ -18,17 +28,18 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "TurboVoiceHelper"
 
+/** DeepInfra's own inference endpoint for Whisper large-v3 turbo (its model page's API
+ *  example): multipart field `audio`, a Bearer key, JSON with `text` back. The model is in the
+ *  address, so no `model` field. */
+internal const val TRANSCRIPTIONS_URL = "https://api.deepinfra.com/v1/inference/openai/whisper-large-v3-turbo"
+internal const val AUDIO_FIELD = "audio"
+
 /**
- * Push-to-talk voice input: hold a key to record, release to send the clip
- * to Groq's (free-tier) hosted Whisper API and get text back. Whisper
- * outputs proper punctuation and capitalization on its own, so no extra
- * post-processing is needed for that.
- *
- * This replaced an earlier on-device Vosk approach — this phone's CPU
- * struggled with even Vosk's small model, and Whisper is heavier still, so
- * offloading transcription to Groq's servers sidesteps that entirely.
+ * Push-to-talk voice input: hold a key to record, release to send the clip to DeepInfra's hosted
+ * Whisper API and get text back. Whisper outputs proper punctuation and capitalization on its
+ * own, so no extra post-processing is needed for that.
  */
-class GroqVoiceInputHelper(private val context: Context) {
+class WhisperVoiceInputHelper(private val context: Context) {
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -38,12 +49,16 @@ class GroqVoiceInputHelper(private val context: Context) {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    /** Call on key-down. Returns false (and shows nothing) if recording
-     *  couldn't start, so the caller can decide how to handle that. */
+    /** Bumped by cancel(), so an upload already under way is ignored. */
+    @Volatile private var generation = 0
+
+    val isRecording: Boolean get() = recorder != null
+
+    /** Call on key-down. Returns false if recording couldn't start. Always the phone's mic. */
     fun startRecording(): Boolean {
+        val file = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
+        outputFile = file
         return try {
-            val file = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
-            outputFile = file
             val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(context)
             } else {
@@ -64,16 +79,18 @@ class GroqVoiceInputHelper(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "startRecording failed", e)
             recorder = null
+            file.delete()
             false
         }
     }
 
-    /** Call on key-up. Stops recording and uploads the clip in the
-     *  background; onResult/onError are invoked on the main thread. */
+    /** Call on key-up. Stops recording and uploads the clip in the background; onResult/onError
+     *  are invoked on the main thread, unless cancel() was called in the meantime. */
     fun stopRecordingAndTranscribe(onResult: (String) -> Unit, onError: (String) -> Unit) {
         val mr = recorder
         val file = outputFile
         recorder = null
+        outputFile = null
         if (mr == null || file == null) {
             onError("Recording didn't start")
             return
@@ -92,10 +109,16 @@ class GroqVoiceInputHelper(private val context: Context) {
         mr.release()
         Log.i(TAG, "recording stopped, uploading ${file.length()} bytes")
 
-        if (GroqConfig.getApiKey().isBlank()) {
-            onError("No Groq API key set — paste it into Internal storage/Turbo Key/groq_api_key.txt")
+        val apiKey = VoiceSettings.getApiKey(context)
+        if (apiKey.isBlank()) {
+            onError("No voice key")
             file.delete()
             return
+        }
+
+        val myGeneration = generation
+        fun deliver(block: () -> Unit) {
+            mainHandler.post { if (myGeneration == generation) block() }
         }
 
         Thread {
@@ -115,36 +138,41 @@ class GroqVoiceInputHelper(private val context: Context) {
             try {
                 val requestBody = MultipartBody.Builder()
                     .setType(MultipartBody.FORM)
-                    .addFormDataPart("model", "whisper-large-v3-turbo")
                     .addFormDataPart(
-                        "file", uploadFile.name,
+                        AUDIO_FIELD, uploadFile.name,
                         uploadFile.asRequestBody("audio/m4a".toMediaTypeOrNull())
                     )
                     .build()
 
                 val request = Request.Builder()
-                    .url("https://api.groq.com/openai/v1/audio/transcriptions")
-                    .addHeader("Authorization", "Bearer ${GroqConfig.getApiKey()}")
+                    .url(TRANSCRIPTIONS_URL)
+                    .addHeader("Authorization", "Bearer $apiKey")
                     .post(requestBody)
                     .build()
 
                 client.newCall(request).execute().use { response ->
                     val bodyStr = response.body?.string() ?: ""
                     if (!response.isSuccessful) {
-                        Log.e(TAG, "Groq error ${response.code}: $bodyStr")
-                        mainHandler.post { onError("Groq error ${response.code} — check your API key / internet") }
+                        Log.e(TAG, "voice service error ${response.code}")
+                        val message = when (response.code) {
+                            401, 403 -> "Voice key not accepted"
+                            402 -> "Voice credit used up"
+                            429 -> "Voice limit reached, try later"
+                            else -> "Voice service error ${response.code}"
+                        }
+                        deliver { onError(message) }
                         return@Thread
                     }
                     val text = JSONObject(bodyStr).optString("text").trim()
-                    Log.i(TAG, "Groq transcription: \"$text\"")
-                    mainHandler.post { onResult(text) }
+                    Log.i(TAG, "transcription: ${text.length} chars")
+                    deliver { onResult(text) }
                 }
             } catch (e: IOException) {
                 Log.e(TAG, "network error", e)
-                mainHandler.post { onError("No internet connection reached Groq") }
+                deliver { onError("No internet") }
             } catch (e: Exception) {
                 Log.e(TAG, "transcription error", e)
-                mainHandler.post { onError("Voice error: ${e.message}") }
+                deliver { onError("Voice error") }
             } finally {
                 file.delete()
                 trimmedFile.delete()
@@ -152,8 +180,9 @@ class GroqVoiceInputHelper(private val context: Context) {
         }.start()
     }
 
-    /** Discards an in-progress recording without sending it anywhere. */
-    fun cancelRecording() {
+    /** Discards an in-progress recording, or ignores an upload already under way. */
+    fun cancel() {
+        generation++
         try {
             recorder?.stop()
         } catch (e: Exception) {

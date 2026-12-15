@@ -61,10 +61,13 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
 
-    // For Groq's Whisper API (cloud voice-to-text) — same version pin as
+    // For DeepInfra's Whisper API (cloud voice-to-text) — same version pin as
     // TurboText, for the same reason: 4.x rather than 5.x's split
     // JVM/Android artifacts.
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // QR setup codes (Flip-DumbPhoneGuide: ZXing core, Apache-2.0, never ML Kit), as in TurboCal
+    // and TurboType.
+    implementation 'com.google.zxing:core:3.5.3'
 
     testImplementation 'junit:junit:4.13.2'
 }

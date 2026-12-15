@@ -4,13 +4,32 @@ Instructions for installing on Kyocera E4610:
 2.	It should open right away with a page of setting’s to set.
 3.	Click on the “accessibility” button, scroll to “TurboVoice”, select, hit down key, then hit up key, then hit OK. Scroll down and click on the OK button.
 4.	Back out to the main menu again, click on “overlay settings” scroll down and click on “Special access”, select “draw over other apps”, select “turbovoice” click up, then click back down, to select “permit drawing”, ensure that it now says “ON”.
-5.	Grant microphone and storage access permissions.
-6.	Optional: you can grant SMS permission, and set the “provisioning phone number” if you want to be able to set the API key remotely. (See below for more details)
-7.	Set the trigger key. Press the button that you want to push to start the transcribing, it will automatically remember the key, and return to the Main menu.
+5.	Grant microphone permission.
+6.	Set the trigger key. Press the button that you want to push to start the transcribing, it will automatically remember the key, and return to the Main menu.
+7.	Set the voice typing key (see below). Click on “Voice typing key”, then “Scan QR setup code” or “Paste setup link”. Check the number of characters, then click on “Save”.
 
- 	This app is using Groq’s API Whisper Speech-to-text service. You will need a Groq API key to make it work. There are two methods for entering the API key into the app.
-1.	Copy and paste the key into the text file found in: Internal storage/Turbo key/ (you may need to restart the phone for this to show up.)
-2.	You can set the key remotely by sending it from a Phone number that matches what you enter in step 6. Above. The API key needs encoded using Base64 format (base64encode.org) then prefixed like follows: TURBOVOICE_SETUP:put your encoded api key here. Send this encoded and prefixed text to the phone that you are setting up, TuboVoice will read it and the Speech-to-text should start working.
+ 	This app is using DeepInfra’s Whisper Speech-to-text service (whisper-large-v3-turbo). One key works for TurboType, TurboVoice, TurboText and TurboTranslate, and one setup code (QR code or link) sets up all four apps.
+
+How to get a DeepInfra key:
+1.	Sign up at deepinfra.com.
+2.	Add a card under Billing. It is pay-as-you-go, there is no lasting free tier, and it costs about a tenth of a cent per minute of speech.
+3.	Under API Keys, make a Scoped key with the “inference” scope.
+
+How to make the setup code: on a computer, open tools/setup-code/setup-code.html from this repo (it works offline and sends nothing anywhere). Paste the key into “DeepInfra API key”. It shows a QR code and a setup link.
+
+How to put it on the phone, from the TurboVoice main screen, click on “Voice typing key”:
+1.	“Scan QR setup code”: answer “Yes, scan it”, allow the camera, and point it at the QR code. OK turns the light on and off.
+2.	Or “Paste setup link”: copy the link on the phone first (for example from a text), then click on it. TurboVoice clears the clipboard after reading it.
+If you press your trigger key in a text field before a key is set, it says “No voice key. Set it up now? OK = yes”. Press OK within 5 seconds to go straight to the setup screen.
+
+Warning: the setup link and QR code only scramble the key so it doesn’t show as plain text. It is NOT encryption. Anyone with the link can get the key back, so treat the link and QR code like the key itself.
+
+The camera permission can also be given with ADB:
+```bash
+adb shell pm grant com.turbovoice.app android.permission.CAMERA
+```
+
+The old Groq key file (Internal storage/Turbo Key/groq_api_key.txt) and the TURBOVOICE_SETUP: texts no longer do anything. The file can be deleted.
 
 ## In-app updates
 
@@ -36,7 +55,7 @@ keyAlias=turbovoice
 keyPassword=...
 ```
 
-**Back up the `.jks` file and its passwords.** Android installs an update only if it's signed with the same key as the installed app. If you lose the key, every user has to uninstall and reinstall. For the same reason, a phone running a debug build (such as an install straight from Android Studio, or the original `TurboVoice.apk`) has to uninstall it once and install a release APK before in-app updates work on it. Uninstalling clears TurboVoice's settings (trigger key, trusted number), but the API key file in Internal storage stays.
+**Back up the `.jks` file and its passwords.** Android installs an update only if it's signed with the same key as the installed app. If you lose the key, every user has to uninstall and reinstall. For the same reason, a phone running a debug build (such as an install straight from Android Studio, or the original `TurboVoice.apk`) has to uninstall it once and install a release APK before in-app updates work on it. Uninstalling clears TurboVoice's settings (trigger key and voice typing key), so the setup code has to be used again.
 
 ### Each release
 

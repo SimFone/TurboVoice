@@ -65,33 +65,13 @@
             android:layout_marginBottom="8dp" />
 
         <Button
-            android:id="@+id/requestStorageButton"
+            android:id="@+id/voiceKeyButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/settings_button_bg"
             android:textColor="@android:color/white"
             android:padding="12dp"
-            android:text="Grant Storage Access"
-            android:layout_marginBottom="8dp" />
-
-        <Button
-            android:id="@+id/requestSmsButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/settings_button_bg"
-            android:textColor="@android:color/white"
-            android:padding="12dp"
-            android:text="Grant SMS Permission (optional)"
-            android:layout_marginBottom="8dp" />
-
-        <Button
-            android:id="@+id/setTrustedNumberButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/settings_button_bg"
-            android:textColor="@android:color/white"
-            android:padding="12dp"
-            android:text="Set Trusted Provisioning Number"
+            android:textAllCaps="false"
             android:layout_marginBottom="8dp" />
 
         <Button

@@ -6,27 +6,16 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- For reading the Groq API key from Internal storage/Turbo Key/groq_api_key.txt.
-         MANAGE_EXTERNAL_STORAGE ("All files access") is what's actually needed on
-         API 30+ to reach an arbitrary top-level folder like this under scoped
-         storage; the other two cover the runtime-permission model on API 24-29. -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-
-    <!-- Optional: lets the Groq API key be set remotely via a
-         specially-formatted text (see ApiKeyProvisioningHelper), same
-         idea as TurboText's own provisioning texts. This does NOT make
-         TurboVoice a messaging app or a default-SMS-app candidate — it
-         just reads a copy of each incoming message alongside whatever
-         app actually handles SMS on this device. -->
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-
+    <!-- Scanning the voice setup code (QR). Asked for only when scanning. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Self-update from GitHub Releases (UpdateChecker.kt): check for Wi-Fi
          to note it's preferred for the download, and hand the downloaded APK
          to the system installer. INTERNET is already declared above. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -45,6 +34,18 @@
         </activity>
 
         <activity android:name=".KeyCaptureActivity" android:exported="false" />
+        <!-- Also opened from the accessibility service (trigger key with no voice key): its own
+             task, so Back and Save return to the app the user was typing in. -->
+        <activity
+            android:name=".VoiceSetupActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="" />
+        <activity
+            android:name=".scan.ScanQrActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout"
+            android:exported="false" />
 
         <service
             android:name=".TurboVoiceAccessibilityService"
@@ -57,19 +58,6 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
-
-        <!-- android:permission restricts who's allowed to send this
-             broadcast to the system itself, so another app can't spoof a
-             fake incoming text to trigger provisioning. exported="true" is
-             required for the system to be able to deliver it at all. -->
-        <receiver
-            android:name=".ProvisioningSmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
 
         <!-- Shares a downloaded update APK with the system installer. -->
         <provider
