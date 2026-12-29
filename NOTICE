@@ -1,0 +1,14 @@
+TurboVoice
+Copyright Ben Showalter
+
+Voice typing setup (WhisperVoiceInputHelper, SetupCode, VoiceSettings, VoiceSetupActivity) is
+from TurboType (https://github.com/Ben-Showalter/TurboType), by the same author.
+
+The QR setup-code scanner (scan/ScanQrActivity, scan/QrDecoder) is from TurboCal
+(https://github.com/Ben-Showalter/TurboCal), by the same author, and uses ZXing core
+(https://github.com/zxing/zxing), licensed under the Apache License, Version 2.0.
+
+tools/setup-code/ is TurboType's copy of the setup-code page from Flip-DumbPhoneGuide and
+includes qrcode-generator 1.4.4 by Kazuhiko Arase
+(https://github.com/kazuhikoarase/qrcode-generator), MIT license. It runs on a computer and is
+not part of the app.

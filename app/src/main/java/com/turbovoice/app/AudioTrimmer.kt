@@ -1,3 +1,5 @@
+// Trims only the silence at the start and end, with 300 ms padding (as TurboType, 2026-12-28:
+// cutting the pauses inside a clip lost words, and the joined pieces made Whisper skip parts).
 package com.turbovoice.app
 
 import android.media.MediaCodec
@@ -13,7 +15,7 @@ private const val TAG = "TurboVoiceAudioTrim"
 
 /**
  * Trims leading/trailing silence from a recorded M4A clip before it goes
- * to Groq — smaller upload, faster transcription round-trip. This is
+ * to the voice service — smaller upload, faster transcription round-trip. This is
  * genuinely new, unverified-on-real-hardware media code (decode-analyze
  * with MediaCodec, then extract/remux the original AAC frames for just
  * the speech range via MediaExtractor+MediaMuxer, so no re-encoding or
@@ -52,40 +54,14 @@ object AudioTrimmer {
                 return false
             }
 
-            // Group speech points into segments, splitting wherever the
-            // gap between them is long enough to be a real pause (not
-            // just a normal micro-gap between words) — this is what
-            // catches silence in the *middle* of a clip, not just at the
-            // very start/end.
-            val gapThresholdUs = 800_000L // 800ms
-            val paddingUs = 200_000L // cushion so words right at a cut aren't clipped
+            // One segment from the first to the last speech point (as TurboType). Pauses inside
+            // the clip are kept (2026-12-28); only the silence at the ends goes.
+            val paddingUs = 300_000L // cushion so quiet word starts and ends aren't clipped
             val duration = energyMarks.last().first
-
-            val rawSegments = mutableListOf<Pair<Long, Long>>()
-            var segStart = speechPoints.first()
-            var lastPoint = speechPoints.first()
-            for (t in speechPoints.drop(1)) {
-                if (t - lastPoint > gapThresholdUs) {
-                    rawSegments.add(segStart to lastPoint)
-                    segStart = t
-                }
-                lastPoint = t
-            }
-            rawSegments.add(segStart to lastPoint)
-
-            // Pad each segment, then merge any that now overlap as a result.
-            val padded = rawSegments.map { (s, e) ->
-                (s - paddingUs).coerceAtLeast(0) to (e + paddingUs).coerceAtMost(duration)
-            }
-            val segments = mutableListOf<Pair<Long, Long>>()
-            for (seg in padded) {
-                val last = segments.lastOrNull()
-                if (last != null && seg.first <= last.second) {
-                    segments[segments.size - 1] = last.first to maxOf(last.second, seg.second)
-                } else {
-                    segments.add(seg)
-                }
-            }
+            val segments = listOf(
+                (speechPoints.first() - paddingUs).coerceAtLeast(0) to
+                    (speechPoints.last() + paddingUs).coerceAtMost(duration)
+            )
 
             val totalKept = segments.sumOf { it.second - it.first }
             if (totalKept > duration - 300_000L) {

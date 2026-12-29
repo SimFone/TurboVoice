@@ -2,8 +2,10 @@ package com.turbovoice.app
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Bundle
@@ -20,10 +22,15 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import android.widget.Toast
+import com.turbovoice.app.voice.KeyShare
+import com.turbovoice.app.voice.ManagedConfig
+import com.turbovoice.app.voice.VoiceSettings
+import com.turbovoice.app.voice.WhisperVoiceInputHelper
 
 /** System-wide voice-to-text: hold a hardware key from inside any app,
- *  anywhere, and whatever's said gets transcribed (via Groq's Whisper
- *  API, same as TurboText's own voice input) and inserted into whichever
+ *  anywhere, and whatever's said gets transcribed (via DeepInfra's Whisper
+ *  API, same as TurboType's and TurboText's own voice input) and inserted into whichever
  *  text field currently has focus in that app.
  *
  *  Modeled on Google's own Voice Access app — disassembling it confirmed
@@ -64,7 +71,17 @@ import android.widget.TextView
 class TurboVoiceAccessibilityService : AccessibilityService() {
 
     private var isRecording = false
-    private var voiceHelper: GroqVoiceInputHelper? = null
+    private var voiceHelper: WhisperVoiceInputHelper? = null
+
+    /** "No voice key. Set it up now? OK = yes" is showing (TurboType's offer): OK within
+     *  [SETUP_OFFER_MS] opens the setup screen; any other key dismisses it. */
+    private var setupOffered = false
+    private var setupOkDown = false
+    private val endSetupOffer = Runnable {
+        if (setupOffered) removeStatusOverlay()
+        setupOffered = false
+        setupOkDown = false
+    }
     private var windowManager: WindowManager? = null
     private var statusOverlay: View? = null
     private var vibrator: Vibrator? = null
@@ -76,9 +93,22 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
 
+    // Mic bounce guard (as TurboType): a Kyocera Mic key sent a second press 109 ms after it was
+    // released (E4810, 2026-12-23), which started a tiny second recording. A press within
+    // VOICE_BOUNCE_MS of the last release is ignored, and so is its UP.
+    private var lastTriggerUpAt = 0L
+    private var bouncedTriggerDown = false
+
+    private var mdmReceiver: android.content.BroadcastReceiver? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
-        voiceHelper = GroqVoiceInputHelper(this)
+        voiceHelper = WhisperVoiceInputHelper(this)
+        VoiceSettings.forgetGroqSettings(this)
+        // One voice setup for all the Turbo apps: copy a newer one, and follow the MDM's.
+        KeyShare.syncAsync(this)
+        ManagedConfig.unregister(this, mdmReceiver)
+        mdmReceiver = ManagedConfig.register(this)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         vibrator = getSystemService(VIBRATOR_SERVICE) as? Vibrator
 
@@ -111,6 +141,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (setupOffered && handleSetupOffer(event)) return true
         if (!isTriggerKeyEvent(event)) return super.onKeyEvent(event)
         if (isTurboTextForeground()) {
             // TurboText has its own built-in voice-to-text (its Soft-Right
@@ -122,13 +153,26 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         }
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
-                if (event.repeatCount == 0 && !isRecording) {
-                    startRecording()
+                if (event.repeatCount == 0 && !isRecording &&
+                    event.eventTime - lastTriggerUpAt < VOICE_BOUNCE_MS
+                ) {
+                    Log.i(TAG, "ignored a Mic bounce ${event.eventTime - lastTriggerUpAt} ms after release")
+                    bouncedTriggerDown = true
+                } else if (event.repeatCount == 0 && !isRecording) {
+                    if (VoiceSettings.hasApiKey(this)) startRecording() else {
+                        KeyShare.syncAsync(this) // another Turbo app may have one; the next press uses it
+                        offerVoiceSetup()
+                    }
                 }
             }
             KeyEvent.ACTION_UP -> {
-                if (isRecording) {
-                    stopRecordingAndInsert()
+                if (bouncedTriggerDown) {
+                    bouncedTriggerDown = false
+                } else {
+                    lastTriggerUpAt = event.eventTime
+                    if (isRecording) {
+                        stopRecordingAndInsert()
+                    }
                 }
             }
         }
@@ -137,6 +181,61 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         // (not-great-anyway) voice-assistant function, which is what
         // makes it safe to repurpose.
         return true
+    }
+
+    /** While the setup offer shows: OK (DPAD_CENTER or ENTER) opens setup, both halves of the
+     *  press consumed; any other key's DOWN dismisses it and passes through. Returns true when
+     *  the key was consumed. */
+    private fun handleSetupOffer(event: KeyEvent): Boolean {
+        val ok = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
+        if (ok) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0) setupOkDown = true
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_UP && setupOkDown) {
+                handler.removeCallbacks(endSetupOffer)
+                endSetupOffer.run()
+                openVoiceSetup()
+                return true
+            }
+            return false
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && !isTriggerKeyEvent(event)) {
+            handler.removeCallbacks(endSetupOffer)
+            endSetupOffer.run()
+        }
+        return false
+    }
+
+    /** No voice key yet: say so on the status overlay, with a toast so it's noticed, and let
+     *  OK open the setup screen for a few seconds. */
+    private fun offerVoiceSetup() {
+        Log.i(TAG, "no voice key — offering setup")
+        showStatusOverlay(getString(R.string.no_voice_key_offer))
+        Toast.makeText(this, R.string.toast_no_voice_key, Toast.LENGTH_SHORT).show()
+        setupOffered = true
+        setupOkDown = false
+        handler.removeCallbacks(endSetupOffer)
+        handler.postDelayed(endSetupOffer, SETUP_OFFER_MS)
+    }
+
+    /** Guide: an accessibility service starts activities through PendingIntent.send(). Its own
+     *  task (NEW_TASK, taskAffinity=""), so Back returns to the app the user was in. */
+    private fun openVoiceSetup() {
+        val intent = Intent(this, VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        try {
+            PendingIntent.getActivity(this, 0, intent, flags).send()
+        } catch (e: Exception) {
+            Log.w(TAG, "couldn't open voice setup via PendingIntent", e)
+            try {
+                startActivity(intent)
+            } catch (e2: Exception) {
+                Log.w(TAG, "couldn't open voice setup", e2)
+            }
+        }
     }
 
     private fun startRecording() {
@@ -149,7 +248,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         isRecording = voiceHelper?.startRecording() ?: false
         if (isRecording) {
             vibrateShort()
-            // Paste a single space right away, before Groq has even been
+            // Paste a single space right away, before the voice service has even been
             // called. On this OEM, empty fields report their hint text
             // ("Type a message…") back as if it were real content, and the
             // isShowingHintText/hintText flags meant to catch that can't be
@@ -368,8 +467,16 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    override fun onDestroy() {
+        ManagedConfig.unregister(this, mdmReceiver)
+        mdmReceiver = null
+        super.onDestroy()
+    }
+
     companion object {
         private const val TAG = "TurboVoiceService"
+        private const val SETUP_OFFER_MS = 5000L
+        private const val VOICE_BOUNCE_MS = 250L
 
         // TurboText's applicationId (see its app/build.gradle) — used to
         // detect when it's the foreground app so this service can leave
