@@ -24,6 +24,21 @@ If you press your trigger key in a text field before a key is set, it says “No
 
 Warning: the setup link and QR code only scramble the key so it doesn’t show as plain text. It is NOT encryption. Anyone with the link can get the key back, so treat the link and QR code like the key itself.
 
+**Privacy.** What leaves the phone when you use voice typing: the recording of what you said,
+from pressing the trigger key to letting go, and the phone's language. Nothing else. It goes over
+an encrypted connection (HTTPS) to DeepInfra, or to your admin's server if one is set. DeepInfra
+says it keeps what you send in memory only while turning it into text, deletes it right after,
+and doesn't use it to train models
+([DeepInfra data privacy](https://docs.deepinfra.com/account/data-privacy)); that is DeepInfra's
+own statement. TurboVoice keeps nothing: the recording is deleted from the phone once the text
+comes back, and the text itself is never logged.
+
+**How voice is tuned** (the same as TurboType): it records through the phone's call microphone
+path, which filters background noise, and sends the phone's language and a short punctuated
+example so Whisper keeps punctuation and capitals. Short guesses Whisper makes on silence
+("Thanks for watching!", "I'm a kid.") are thrown away and show "Didn't catch that"; real short
+replies such as "Thank you." are typed. Only the silence at the start and end of a clip is cut.
+
 **One key for all the Turbo apps.** Set the voice key in any one of TurboType, TurboVoice, TurboText and TurboTranslate, and the others copy it: right away if they're running, otherwise the next time they're opened. Remove it in one, and it's removed in all. The newest change always wins.
 
 Note: so the apps can share without being signed alike, any app on the phone can ask a Turbo app for the voice key. Only install apps you trust.

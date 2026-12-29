@@ -93,6 +93,12 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
 
+    // Mic bounce guard (as TurboType): a Kyocera Mic key sent a second press 109 ms after it was
+    // released (E4810, 2026-12-23), which started a tiny second recording. A press within
+    // VOICE_BOUNCE_MS of the last release is ignored, and so is its UP.
+    private var lastTriggerUpAt = 0L
+    private var bouncedTriggerDown = false
+
     private var mdmReceiver: android.content.BroadcastReceiver? = null
 
     override fun onServiceConnected() {
@@ -147,7 +153,12 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         }
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
-                if (event.repeatCount == 0 && !isRecording) {
+                if (event.repeatCount == 0 && !isRecording &&
+                    event.eventTime - lastTriggerUpAt < VOICE_BOUNCE_MS
+                ) {
+                    Log.i(TAG, "ignored a Mic bounce ${event.eventTime - lastTriggerUpAt} ms after release")
+                    bouncedTriggerDown = true
+                } else if (event.repeatCount == 0 && !isRecording) {
                     if (VoiceSettings.hasApiKey(this)) startRecording() else {
                         KeyShare.syncAsync(this) // another Turbo app may have one; the next press uses it
                         offerVoiceSetup()
@@ -155,8 +166,13 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
                 }
             }
             KeyEvent.ACTION_UP -> {
-                if (isRecording) {
-                    stopRecordingAndInsert()
+                if (bouncedTriggerDown) {
+                    bouncedTriggerDown = false
+                } else {
+                    lastTriggerUpAt = event.eventTime
+                    if (isRecording) {
+                        stopRecordingAndInsert()
+                    }
                 }
             }
         }
@@ -460,6 +476,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "TurboVoiceService"
         private const val SETUP_OFFER_MS = 5000L
+        private const val VOICE_BOUNCE_MS = 250L
 
         // TurboText's applicationId (see its app/build.gradle) — used to
         // detect when it's the foreground app so this service can leave
