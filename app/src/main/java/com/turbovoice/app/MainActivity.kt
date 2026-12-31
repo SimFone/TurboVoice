@@ -62,6 +62,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.voiceKeyButton).setOnClickListener {
             startActivity(Intent(this, VoiceSetupActivity::class.java))
         }
+        findViewById<Button>(R.id.voiceEngineButton).setOnClickListener {
+            VoiceSettings.setUsesLive(this, !VoiceSettings.usesLive(this))
+            refreshStatus()
+        }
+        findViewById<Button>(R.id.micSourceButton).setOnClickListener {
+            VoiceSettings.setUsesPlainMic(this, !VoiceSettings.usesPlainMic(this))
+            refreshStatus()
+        }
         findViewById<Button>(R.id.setTriggerKeyButton).setOnClickListener {
             startActivity(Intent(this, KeyCaptureActivity::class.java))
         }
@@ -95,6 +103,12 @@ class MainActivity : AppCompatActivity() {
         val accessibilityOn = isAccessibilityServiceEnabled()
         val overlayOn = Settings.canDrawOverlays(this)
         val apiKeySet = VoiceSettings.hasApiKey(this)
+        findViewById<Button>(R.id.voiceEngineButton).setText(
+            if (VoiceSettings.usesLive(this)) R.string.voice_engine_live else R.string.voice_engine_whisper
+        )
+        findViewById<Button>(R.id.micSourceButton).setText(
+            if (VoiceSettings.usesPlainMic(this)) R.string.mic_plain else R.string.mic_noise_filter
+        )
         findViewById<Button>(R.id.voiceKeyButton).text = getString(
             R.string.voice_key_button,
             getString(if (apiKeySet) R.string.voice_key_set else R.string.voice_key_not_set),
