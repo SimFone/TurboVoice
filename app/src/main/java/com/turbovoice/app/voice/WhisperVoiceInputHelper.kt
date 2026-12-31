@@ -301,7 +301,17 @@ class WhisperVoiceInputHelper(private val context: Context) {
             // recording if trimming doesn't work out for any reason;
             // this should never be the thing that breaks voice-to-text.
             val trimmedFile = File(context.cacheDir, "voice_trimmed_${System.currentTimeMillis()}.m4a")
-            val uploadFile = if (trim && AudioTrimmer.trimSilence(file, trimmedFile)) {
+            val trimmed = if (trim) AudioTrimmer.trimSilence(file, trimmedFile) else AudioTrimmer.Result.UNTRIMMED
+            if (trimmed == AudioTrimmer.Result.SILENT) {
+                // Nothing loud enough to be speech: Whisper would only make something up.
+                Log.i(TAG, "silent clip, not sent")
+                file.delete()
+                trimmedFile.delete()
+                uploads.decrementAndGet()
+                deliver { onError("Didn't catch that") }
+                return@run
+            }
+            val uploadFile = if (trimmed == AudioTrimmer.Result.TRIMMED) {
                 Log.i(TAG, "trimmed ${file.length()} bytes -> ${trimmedFile.length()} bytes")
                 trimmedFile
             } else {
@@ -331,7 +341,8 @@ class WhisperVoiceInputHelper(private val context: Context) {
                     deliver { onError(message) }
                     return@run
                 }
-                val text = cleaned(JSONObject(result.body).optString("text").trim(), phoneLanguage)
+                val answer = JSONObject(result.body)
+                val text = cleaned(WhisperRequest.spokenText(answer.optString("text"), segmentsOf(answer)))
                 Log.i(TAG, "transcription: ${text.length} chars")
                 if (text.isEmpty()) {
                     deliver { onError("Didn't catch that") }
@@ -352,18 +363,32 @@ class WhisperVoiceInputHelper(private val context: Context) {
         }
     }
 
-    /** Whisper's text, or "" when it's only noise or a read-back of the prompt. Logs the
-     *  length only, never the text. */
-    private fun cleaned(text: String, phoneLanguage: String): String = when {
+    /** Whisper's text, or "" when it's only noise or a known silence guess. Logs the length
+     *  only, never the text. */
+    private fun cleaned(text: String): String = when {
         WhisperRequest.isHallucination(text) -> {
             Log.i(TAG, "dropped a noise-only or silence-guess result (${text.length} chars)")
             ""
         }
-        WhisperRequest.isPromptEcho(text, phoneLanguage) -> {
-            Log.i(TAG, "dropped a result that only repeated the prompt")
-            ""
+        else -> text.trim()
+    }
+
+    /** The pieces of Whisper's answer with its own scores, for WhisperRequest.spokenText. Logs
+     *  how many were kept, never their text. */
+    private fun segmentsOf(answer: JSONObject): List<WhisperRequest.Segment> {
+        val array = answer.optJSONArray("segments")
+        if (array == null || array.length() == 0) {
+            Log.i(TAG, "no pieces in the answer")
+            return emptyList()
         }
-        else -> text
+        fun JSONObject.score(name: String): Double? =
+            if (has(name) && !isNull(name)) optDouble(name).takeIf { !it.isNaN() } else null
+        val segments = (0 until array.length()).mapNotNull { i ->
+            val o = array.optJSONObject(i) ?: return@mapNotNull null
+            WhisperRequest.Segment(o.optString("text"), o.score("no_speech_prob"), o.score("avg_logprob"), o.score("compression_ratio"))
+        }
+        Log.i(TAG, "kept ${segments.count { !WhisperRequest.isMadeUp(it) }} of ${segments.size} pieces")
+        return segments
     }
 
     private class Answer(val code: Int, val body: String)

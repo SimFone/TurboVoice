@@ -1,3 +1,4 @@
+// Reports a clip with no speech at all as SILENT (2026-12-31), so it isn't sent to Whisper.
 // Trims only the silence at the start and end, with 300 ms padding (as TurboType, 2026-12-28:
 // cutting the pauses inside a clip lost words, and the joined pieces made Whisper skip parts).
 package com.turbovoice.app
@@ -30,16 +31,20 @@ object AudioTrimmer {
      *  [outputFile]. Returns true if it actually did (and [outputFile] is
      *  ready to use), false if trimming wasn't possible/worthwhile for
      *  any reason — [inputFile] should be used as-is in that case. */
-    fun trimSilence(inputFile: File, outputFile: File): Boolean {
+    /** TurboVoice: what trimSilence found. SILENT: analysed, and nothing loud enough to be
+     *  speech, so the clip isn't sent (owner, 2026-12-31: no made-up phrases). */
+    enum class Result { TRIMMED, UNTRIMMED, SILENT }
+
+    fun trimSilence(inputFile: File, outputFile: File): Result {
         return try {
             val energyMarks = analyzeEnergy(inputFile)
             if (energyMarks == null) {
                 Log.i(TAG, "skipped: couldn't analyze audio")
-                return false
+                return Result.UNTRIMMED
             }
             if (energyMarks.isEmpty()) {
                 Log.i(TAG, "skipped: no audio data found")
-                return false
+                return Result.UNTRIMMED
             }
 
             val sorted = energyMarks.map { it.second }.sorted()
@@ -50,8 +55,8 @@ object AudioTrimmer {
             val threshold = 800.0
             val speechPoints = energyMarks.filter { it.second > threshold }.map { it.first }
             if (speechPoints.isEmpty()) {
-                Log.i(TAG, "skipped: no speech confidently detected (whole clip below threshold)")
-                return false
+                Log.i(TAG, "silent: no speech detected (whole clip below threshold)")
+                return Result.SILENT
             }
 
             // One segment from the first to the last speech point (as TurboType). Pauses inside
@@ -66,14 +71,14 @@ object AudioTrimmer {
             val totalKept = segments.sumOf { it.second - it.first }
             if (totalKept > duration - 300_000L) {
                 Log.i(TAG, "skipped: not enough silence to bother (duration=${duration}us, kept=${totalKept}us)")
-                return false
+                return Result.UNTRIMMED
             }
 
             Log.i(TAG, "trimming: duration=${duration}us -> ${segments.size} segment(s), keeping ${totalKept}us total: $segments")
-            extractSegments(inputFile, outputFile, segments)
+            if (extractSegments(inputFile, outputFile, segments)) Result.TRIMMED else Result.UNTRIMMED
         } catch (e: Exception) {
             Log.w(TAG, "trimSilence failed, will use original file instead", e)
-            false
+            Result.UNTRIMMED
         }
     }
 

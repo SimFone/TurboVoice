@@ -25,17 +25,15 @@ If you press your trigger key in a text field before a key is set, it says “No
 Warning: the setup link and QR code only scramble the key so it doesn’t show as plain text. It is NOT encryption. Anyone with the link can get the key back, so treat the link and QR code like the key itself.
 
 **Voice engine** (button on the main screen):
-- **Live (Whisper backup)**, the default. While you hold the trigger key, your voice streams to
-  DeepInfra's live speech model (NVIDIA streaming speech recognition). The words so far show at
-  the top of the screen, and the text is pasted when you let go. It types the words you say,
-  without rewriting them into full sentences, and types nothing when you said nothing. It is
-  English-only: on a phone set to another language, and when your admin set another voice
-  server, Whisper is used. If the live model can't be reached or fails, the same recording goes
-  to Whisper, so voice typing still works.
-- **Whisper only**: every clip goes to Whisper (whisper-large-v3-turbo), as before. Short guesses
-  Whisper makes on silence ("Thanks for watching!", "I'm a kid.") are thrown away and show
-  "Didn't catch that"; real short replies such as "Thank you." are typed. Only the silence at
-  the start and end of a clip is cut.
+- **Whisper**, the default (whisper-large-v3-turbo). It is sent the recording, the phone's
+  language and nothing else: no example sentence, so it writes down what you said instead of
+  tidying it into full sentences. A clip with no speech in it isn't sent at all ("Didn't catch
+  that"), and any part of the answer that Whisper itself marks as "probably not speech" is left
+  out, so it doesn't type phrases you never said. Real short replies such as "Thank you." are
+  typed. Only the silence at the start and end of a clip is cut.
+- **Live (test)**: your voice streams to DeepInfra's live speech model while you hold the key,
+  the words so far show at the top of the screen, and the text is pasted when you let go.
+  English only; if it fails, the recording goes to Whisper.
 
 **Microphone** (button on the main screen): **Noise filter** (the default) records through the
 phone's call path, which filters background noise; **Plain** uses the ordinary microphone. Try
