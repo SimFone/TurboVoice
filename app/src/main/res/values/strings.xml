@@ -1,8 +1,25 @@
 <resources>
     <string name="app_name">TurboVoice</string>
     <string name="accessibility_service_description">Lets TurboVoice insert transcribed speech into whatever text field is currently focused, in whatever app is open — triggered by pressing your chosen trigger key, set from the app\'s main screen. It only acts on that press; it does not read or record anything otherwise.</string>
-    <string name="set_trigger_key">Set Trigger Key</string>
-    <string name="clear_trigger_key">Clear Trigger Key</string>
+    <string name="set_trigger_key">Set trigger key</string>
+    <string name="trigger_key_button">Trigger key: %1$s</string>
+    <string name="trigger_key_none">Not set</string>
+    <string name="trigger_key_title">Trigger key</string>
+    <string name="trigger_key_change">Change trigger key</string>
+    <string name="trigger_key_remove">Remove trigger key</string>
+    <string name="trigger_key_removed">Trigger key removed. Hold-to-talk is off until you set one.</string>
+
+    <!-- Main screen -->
+    <string name="main_ready">Ready. In a text field, hold %1$s and talk.</string>
+    <string name="main_unfinished">Not finished yet: %1$s.</string>
+    <string name="main_need_mic">microphone permission</string>
+    <string name="main_need_code">setup code</string>
+    <string name="main_need_accessibility">accessibility</string>
+    <string name="main_need_trigger">trigger key</string>
+    <string name="main_setup">Setup</string>
+    <string name="main_mic_permission">Microphone permission</string>
+    <string name="main_accessibility">Accessibility settings</string>
+    <string name="main_overlay">Draw over other apps (Android 7 and older)</string>
     <string name="key_capture_prompt">Press the key you want to use as your trigger.\n\nThe Mic key is best. No Mic key? Try PTT, Camera or Volume Down.\n\nPress Back to cancel.</string>
     <string name="key_needed_by_phone">That key is needed for typing or calls. Choose another.</string>
     <string name="key_cant_identify">This phone doesn\'t say which button that is. Choose another.</string>
@@ -15,7 +32,7 @@
     <string name="accessibility_help_restricted">If the switch is greyed out: go to phone Settings, Apps, TurboVoice, open the menu and choose \"Allow restricted settings\". Then try again.</string>
 
     <!-- In-app updates (UpdateChecker.kt, UpdatePrompt.kt) -->
-    <string name="check_updates">Check for Updates</string>
+    <string name="check_updates">Check for updates</string>
     <string name="update_available_title">Update available: v%1$s</string>
     <string name="update_available_message">A new version of TurboVoice is ready to install (%1$s MB).\n\nA Wi-Fi connection is preferred for downloading updates.</string>
     <string name="update_on_mobile_data">You are currently on mobile data.</string>
@@ -31,28 +48,28 @@
     <string name="options">Options</string>
     <string name="save">Save</string>
     <string name="remove">Remove</string>
-    <string name="voice_key_button">Voice typing key: %1$s</string>
+    <string name="voice_key_button">Setup code: %1$s</string>
     <string name="voice_key_set">Set</string>
     <string name="voice_key_not_set">Not set</string>
-    <string name="no_voice_key_offer">No voice key. Set it up now? OK = yes</string>
+    <string name="no_voice_key_offer">No setup code. Add it now? OK = yes</string>
     <string name="toast_no_voice_key">Voice typing isn\'t set up yet</string>
-    <string name="voice_setup_title">Set up voice typing</string>
+    <string name="voice_setup_title">Setup code</string>
     <string name="voice_setup_scan">Scan QR setup code</string>
     <string name="voice_setup_paste">Paste setup link</string>
-    <string name="voice_setup_remove">Remove voice key</string>
+    <string name="voice_setup_remove">Remove setup code</string>
     <string name="voice_setup_ask_admin">No setup link? Ask your admin for a setup link.</string>
     <string name="voice_setup_have_code">Do you have a QR setup code ready?</string>
     <string name="voice_setup_yes">Yes, scan it</string>
     <string name="voice_setup_no">No</string>
     <string name="voice_setup_paste_empty">Nothing to paste. Copy the setup link first, then try again.</string>
-    <string name="voice_setup_not_a_code">That isn\'t a voice setup link. Ask your admin for a setup link.</string>
+    <string name="voice_setup_not_a_code">That isn\'t a setup link. Ask your admin for a setup link.</string>
     <string name="voice_setup_newer">That setup link is for a newer TurboVoice. Check for updates, then try again.</string>
-    <string name="voice_setup_confirm_title">Save this voice key?</string>
-    <string name="voice_setup_confirm">Voice key: %1$s\n(%2$d characters)</string>
-    <string name="voice_setup_show">Show key</string>
-    <string name="voice_setup_saved">Voice key saved</string>
-    <string name="voice_setup_removed">Voice key removed</string>
-    <string name="voice_setup_remove_confirm">Remove the voice key? Voice typing stops until a new setup link is used.</string>
+    <string name="voice_setup_confirm_title">Save this setup code?</string>
+    <string name="voice_setup_confirm">Code: %1$s\n(%2$d characters)</string>
+    <string name="voice_setup_show">Show code</string>
+    <string name="voice_setup_saved">Setup code saved</string>
+    <string name="voice_setup_removed">Setup code removed</string>
+    <string name="voice_setup_remove_confirm">Remove the setup code? Voice typing stops until you add one again.</string>
     <string name="scan_title">Scan QR setup code</string>
     <string name="scan_hint">Point at the code. OK: light</string>
     <string name="scan_camera_failed">The camera isn\'t available. Close other camera apps and try again.</string>
@@ -69,10 +86,12 @@
     <string name="mdm_translate_model_info">Chat model for translation. Blank = built-in.</string>
     <string name="mdm_photo_model">Photo model</string>
     <string name="mdm_photo_model_info">Image-reading chat model for photo translation. Blank = built-in.</string>
-    <string name="voice_engine_live">Voice engine: Live (test, Whisper backup)</string>
-    <string name="voice_engine_whisper">Voice engine: Whisper</string>
-    <string name="mic_noise_filter">Microphone: Noise filter</string>
-    <string name="mic_plain">Microphone: Plain</string>
+    <string name="mic_title">Microphone</string>
+    <string name="mic_button">Microphone: %1$s</string>
+    <string name="mic_noise_filter">Noise filter</string>
+    <string name="mic_noise_filter_info">Noise filter (normal)</string>
+    <string name="mic_plain">Plain</string>
+    <string name="mic_plain_info">Plain (if words are cut off or muffled)</string>
     <string name="other_apps_on">Voice for other apps: On</string>
     <string name="other_apps_off">Voice for other apps: Off</string>
 

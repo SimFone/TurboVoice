@@ -13,7 +13,7 @@ The secret code that lets the app use the voice service. Shared by all the Turbo
 _Avoid_: API key, trigger key, password
 
 **Setup code**:
-A QR code or link that carries the voice key to a phone.
+A QR code or link that carries the voice key to a phone. On the phone's screens this is the only name used, for the voice key too.
 _Avoid_: Activation code
 
 **Setup link**:

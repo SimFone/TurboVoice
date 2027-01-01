@@ -21,7 +21,6 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.turbovoice.app.voice.KeyShare
-import com.turbovoice.app.voice.LiveProtocol
 import com.turbovoice.app.voice.ManagedConfig
 import com.turbovoice.app.voice.VoiceSettings
 import com.turbovoice.app.voice.WEAK_SIGNAL
@@ -76,7 +75,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     private var isRecording = false
     private var voiceHelper: WhisperVoiceInputHelper? = null
 
-    /** "No voice key. Set it up now? OK = yes" is showing (TurboType's offer): OK within
+    /** "No setup code. Add it now? OK = yes" is showing (TurboType's offer): OK within
      *  [SETUP_OFFER_MS] opens the setup screen; any other key dismisses it. */
     private var setupOffered = false
     private var setupOkDown = false
@@ -258,13 +257,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     }
 
     private fun startRecording(focused: AccessibilityNodeInfo) {
-        // Live engine: the words so far show on the overlay while the key is held; they are
-        // pasted only on release, when they're final.
-        isRecording = voiceHelper?.startRecording { words ->
-            if (isRecording && words.isNotBlank()) {
-                showStatusOverlay(LiveProtocol.tail(words), mode = StatusStrip.Mode.LISTENING)
-            }
-        } ?: false
+        isRecording = voiceHelper?.startRecording() ?: false
         if (isRecording) {
             vibrateShort()
             // Paste a single space right away, before the voice service has even been
@@ -452,8 +445,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         autoHideMs: Long? = null,
         mode: StatusStrip.Mode = StatusStrip.Mode.NOTE,
     ) {
-        // Live words update many times a second: change the strip in place instead of
-        // rebuilding the window.
+        // Change the strip in place instead of rebuilding the window.
         val strip = statusOverlay ?: addStrip() ?: return
         strip.show(mode, message)
         handler.removeCallbacks(hideOverlay)

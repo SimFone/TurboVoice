@@ -21,7 +21,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.turbovoice.app.voice.KeyShare
-import com.turbovoice.app.voice.LiveProtocol
 import com.turbovoice.app.voice.SpeechEnd
 import com.turbovoice.app.voice.VoiceSettings
 import com.turbovoice.app.voice.WEAK_SIGNAL
@@ -106,11 +105,7 @@ class SpeakActivity : Activity() {
         }
         val request = SpeechRequest.from(intent)
         helper.language = request.language
-        val started = helper.startRecording { words ->
-            if (state == State.LISTENING && words.isNotBlank()) {
-                strip.show(StatusStrip.Mode.LISTENING, LiveProtocol.tail(words))
-            }
-        }
+        val started = helper.startRecording()
         if (!started) {
             say(State.FAILED, StatusStrip.Mode.NOTE, getString(R.string.speak_no_recording), R.string.speak_hint_retry)
             return

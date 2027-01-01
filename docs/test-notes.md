@@ -9,19 +9,19 @@ DeepInfra voice service and setup code were confirmed working on 2026-12-15.
 
 | What to try | Expected | Result |
 |---|---|---|
-| No key set: tap into a text field, press the trigger key | "No voice key. Set it up now? OK = yes" and the toast "Voice typing isn't set up yet" | |
-| Then press OK within 5 seconds | "Set up voice typing" opens | |
+| No key set: tap into a text field, press the trigger key | "No setup code. Add it now? OK = yes" and the toast "Voice typing isn't set up yet" | |
+| Then press OK within 5 seconds | "Setup code" opens | |
 | Back from that screen | Back in the app you were typing in | |
 | Then press any other key instead of OK | The offer goes away and the key works as usual | |
-| Voice typing key > Scan QR setup code > Yes, scan it | Asks for the camera once, then the camera opens; OK turns the light on and off | |
-| Scan the code from tools/setup-code/setup-code.html | "Save this voice key?" with one dot per character and the length; Show key shows it | |
-| Save | "Voice key saved"; the main screen says "Voice typing key: Set" | |
+| Setup code > Scan QR setup code > Yes, scan it | Asks for the camera once, then the camera opens; OK turns the light on and off | |
+| Scan the code from tools/setup-code/setup-code.html | "Save this setup code?" with one dot per character and the length; Show code shows it | |
+| Save | "Setup code saved"; the main screen says "Setup code: Set" | |
 | Paste setup link (link copied first) | Same confirm box; the clipboard is empty afterwards | |
-| Paste something that isn't a link | "That isn't a voice setup link…" | |
+| Paste something that isn't a link | "That isn't a setup link…" | |
 | Hold the trigger key in a text field and speak | Text goes in at the cursor | |
-| A wrong or revoked key | "Voice key not accepted" | |
+| A wrong or revoked key | "Setup code not accepted" | |
 | No signal / Wi-Fi off | "No internet" | |
-| Remove voice key | Asks first; then "Voice typing key: Not set" | |
+| Remove setup code | Asks first; then "Setup code: Not set" | |
 | Phone without a camera (if any) | No "Scan QR setup code" row | |
 
 ## One voice setup for all the Turbo apps, and MDM settings (2026-12-15)
@@ -80,7 +80,7 @@ Not tested on a phone yet.
 
 | What to try | Expected | Result |
 |---|---|---|
-| Microphone: switch between Noise filter and Plain, dictate with each | Both type what you said | |
+| Microphone: pick Noise filter, then Plain, in the list, dictate with each | Both type what you said | |
 | Whistle while holding the key, with and without talking | Whistling is never typed as a word; what you said is | |
 | End a sentence right as you let go of the key | The last word is there | |
 | Hold the key and say nothing | "Didn't catch that", nothing typed | |
@@ -93,7 +93,6 @@ Not tested on a phone yet.
 | The same with "Draw over other apps" off | E4610 | The strip shows; if not, turn the permission on and try again | |
 | Let go | all | "Typing" with moving dots until the text arrives | |
 | Dictate with almost no signal | all | "Weak signal. Try again" in red for 2 seconds | |
-| Live engine, a long sentence | all | The newest words show in the strip | |
 
 ## Update notification (2027-01-01)
 
@@ -124,3 +123,13 @@ Test with accessibility off. Needs an app with its own voice button that uses An
 | Say nothing | all | The other app says nothing was heard, after about 7 seconds | |
 | Voice for other apps: Off | all | The other app says voice isn't working; hold-to-talk still works | |
 | Hold-to-talk with accessibility on | all | Exactly as before | |
+
+## Rearranged main screen (2027-01-01)
+
+| What to try | Phones | Expected | Result |
+|---|---|---|---|
+| Open TurboVoice on a phone that's set up | all | "Ready. In a text field, hold … and talk." at the top | |
+| Open it on a fresh install | all | "Not finished yet:" and what's missing; the Setup buttons at the bottom | |
+| Arrow down to the last row and on | all | Every button can be reached and the ✓/✗ list can be read | |
+| Trigger key | all | Change and Remove; only Set when there is none | |
+| Microphone | all | A list with the current one marked; OK picks and closes it | |

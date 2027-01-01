@@ -5,15 +5,12 @@
 //  - no vibration here: TurboVoice's accessibility service buzzes when recording starts and when
 //    the text lands (vibrateShort), as it did with Groq;
 //  - AudioTrimmer is TurboVoice's own (com.turbovoice.app);
-//  - "No voice key" is also the service's cue to offer the setup screen.
+//  - "No setup code" is also the service's cue to offer the setup screen.
 // Brought in line with TurboType's tuning (2026-12-29): VOICE_COMMUNICATION at 64 kbps, the
 // phone's language, temperature 0 and the English prompt (WhisperRequest), a bare resend on
 // 400/422, silence guesses dropped, the connection opened while Mic is held, timing logs
 // (never the text), and no "Recording too short" over an upload still in flight.
-// Live engine (owner, 2026-12-31): by default the voice streams to DeepInfra's realtime model
-// (LiveSession), which types only the words said; this Whisper path is the backup when the
-// live engine fails, the "Whisper only" setting, other languages and MDM-set servers. The
-// microphone (noise filter or plain) is a setting.
+// The microphone (noise filter or plain) is a setting.
 package com.turbovoice.app.voice
 
 import com.turbovoice.app.AudioTrimmer
@@ -82,10 +79,7 @@ class WhisperVoiceInputHelper(
     /** How long recording goes on after the key comes up. */
     private val TAIL_MS = 250L
 
-    /** The live session while the key is held (live engine), else null. */
-    private var live: LiveSession? = null
-
-    val isRecording: Boolean get() = recorder != null || live != null
+    val isRecording: Boolean get() = recorder != null
 
     /** The language to listen for when another app names one ("en"); null = the phone's. */
     var language: String? = null
@@ -93,7 +87,7 @@ class WhisperVoiceInputHelper(
     private fun spokenLanguage(): String = language ?: Locale.getDefault().language
 
     /** The loudest sound since the last call, 0 to 32767; 0 when not recording. */
-    fun level(): Int = live?.takeLevel() ?: try {
+    fun level(): Int = try {
         recorder?.maxAmplitude ?: 0
     } catch (e: RuntimeException) {
         0
@@ -102,36 +96,15 @@ class WhisperVoiceInputHelper(
     /** Clips being turned into text. */
     private val uploads = AtomicInteger(0)
 
-    /** Whether this press goes to the live engine: the setting allows it, the phone is in
-     *  English (the live model is English-only) and no other server is set by the MDM. */
-    private fun usesLive(setup: VoiceSetup): Boolean =
-        VoiceSettings.usesLive(context) && setup.key.isNotBlank() &&
-            spokenLanguage() == "en" && VoiceServer.base(setup).isEmpty()
-
     /** The microphones to try, the chosen one first (VoiceSettings.micSource). */
     private fun micSources(): List<Int> {
         val chosen = VoiceSettings.micSource(context)
         return listOf(chosen, MediaRecorder.AudioSource.MIC).distinct()
     }
 
-    /** Call on key-down. Returns false if recording couldn't start. [onPartial] gets the words
-     *  so far while the live engine listens (on the main thread). */
-    fun startRecording(onPartial: (String) -> Unit = {}): Boolean {
+    /** Call on key-down. Returns false if recording couldn't start. */
+    fun startRecording(): Boolean {
         flushPendingStop()
-        val setup = VoiceSettings.current(context)
-        if (usesLive(setup)) {
-            val myGeneration = generation
-            for (source in micSources()) {
-                val session = LiveSession(client, setup.key, source) { words ->
-                    mainHandler.post { if (myGeneration == generation && live != null) onPartial(words) }
-                }
-                if (session.start()) {
-                    live = session
-                    return true
-                }
-            }
-            Log.w(TAG, "live engine couldn't record; using Whisper")
-        }
         val file = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
         outputFile = file
         // VOICE_COMMUNICATION is the call path, where the phone filters background
@@ -233,12 +206,6 @@ class WhisperVoiceInputHelper(
     /** Call on key-up. Stops recording and uploads the clip in the background; onResult/onError
      *  are invoked on the main thread, unless cancel() was called in the meantime. */
     fun stopRecordingAndTranscribe(onResult: (String) -> Unit, onError: (String) -> Unit) {
-        val session = live
-        if (session != null) {
-            live = null
-            finishLive(session, onResult, onError)
-            return
-        }
         val mr = recorder
         val file = outputFile
         recorder = null
@@ -287,63 +254,23 @@ class WhisperVoiceInputHelper(
 
         val setup = VoiceSettings.current(context)
         if (setup.key.isBlank()) {
-            onError("No voice key")
+            onError("No setup code")
             file.delete()
             return
         }
 
         uploads.incrementAndGet()
         val myGeneration = generation
-        Thread { sendToWhisper(file, trim = true, myGeneration, onResult, onError) }.start()
-    }
-
-    /** Live engine, on release: wait for the final words off the main thread. If the live
-     *  engine failed, the recorded audio goes to Whisper as a WAV file. */
-    private fun finishLive(session: LiveSession, onResult: (String) -> Unit, onError: (String) -> Unit) {
-        val myGeneration = generation
-        fun deliver(block: () -> Unit) {
-            mainHandler.post { if (myGeneration == generation) block() }
-        }
-        uploads.incrementAndGet()
-        Thread {
-            when (val outcome = session.finish()) {
-                is LiveSession.Outcome.Text -> {
-                    uploads.decrementAndGet()
-                    deliver { onResult(outcome.text) }
-                }
-                LiveSession.Outcome.Silent -> {
-                    uploads.decrementAndGet()
-                    deliver { onError(DIDNT_CATCH) }
-                }
-                is LiveSession.Outcome.Failed -> {
-                    Log.w(TAG, "live engine failed (${outcome.reason}); sending the clip to Whisper")
-                    val wav = File(context.cacheDir, "voice_${System.currentTimeMillis()}.wav")
-                    try {
-                        wav.outputStream().use {
-                            it.write(LiveProtocol.wavHeader(outcome.pcm.size))
-                            it.write(outcome.pcm)
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "couldn't write the clip", e)
-                        wav.delete()
-                        uploads.decrementAndGet()
-                        deliver { onError("Voice error") }
-                        return@Thread
-                    }
-                    sendToWhisper(wav, trim = false, myGeneration, onResult, onError)
-                }
-            }
-        }.start()
+        Thread { sendToWhisper(file, myGeneration, onResult, onError) }.start()
     }
 
     /** Sends [file] to Whisper and delivers the text. Runs on a background thread; ends one
-     *  of [uploads]. [trim]: cut silence off the ends first (AAC clips only). */
-    private fun sendToWhisper(file: File, trim: Boolean, myGeneration: Int, onResult: (String) -> Unit, onError: (String) -> Unit) {
+     *  of [uploads]. */
+    private fun sendToWhisper(file: File, myGeneration: Int, onResult: (String) -> Unit, onError: (String) -> Unit) {
         // Give up on a poor connection rather than wait for ever. The timer runs here, apart from
         // the upload, because a stuck address lookup can't be interrupted.
-        // AAC clips are 64 kbps; the live engine's WAV clips are 16 kHz 16-bit.
-        val bytesPerMs = if (trim) 8 else 32
-        val timeoutMs = WhisperRequest.timeoutMs(file.length() / bytesPerMs)
+        // Clips are recorded at 64 kbps, so 8 bytes are one millisecond.
+        val timeoutMs = WhisperRequest.timeoutMs(file.length() / 8)
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         var answered = false // main thread only
         val giveUp = Runnable {
@@ -373,7 +300,7 @@ class WhisperVoiceInputHelper(
             // recording if trimming doesn't work out for any reason;
             // this should never be the thing that breaks voice-to-text.
             val trimmedFile = File(context.cacheDir, "voice_trimmed_${System.currentTimeMillis()}.m4a")
-            val trimmed = if (trim) AudioTrimmer.trimSilence(file, trimmedFile) else AudioTrimmer.Result.UNTRIMMED
+            val trimmed = AudioTrimmer.trimSilence(file, trimmedFile)
             if (trimmed == AudioTrimmer.Result.SILENT) {
                 // Nothing loud enough to be speech: Whisper would only make something up.
                 Log.i(TAG, "silent clip, not sent")
@@ -405,7 +332,7 @@ class WhisperVoiceInputHelper(
                     // A refused key: maybe another Turbo app has a newer one.
                     if (result.code == 401 || result.code == 403) KeyShare.syncAsync(context, force = true)
                     val message = when (result.code) {
-                        401, 403 -> "Voice key not accepted"
+                        401, 403 -> "Setup code not accepted"
                         402 -> "Voice credit used up"
                         429 -> "Voice limit reached, try later"
                         else -> "Voice service error ${result.code}"
@@ -480,7 +407,7 @@ class WhisperVoiceInputHelper(
     ): Answer {
         val builder = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-            .addFormDataPart(target.audioField, file.name, file.asRequestBody((if (file.name.endsWith(".wav")) "audio/wav" else "audio/m4a").toMediaTypeOrNull()))
+            .addFormDataPart(target.audioField, file.name, file.asRequestBody("audio/m4a".toMediaTypeOrNull()))
         target.model?.let { builder.addFormDataPart("model", it) }
         for ((name, value) in fields) {
             val field = if (name == "initial_prompt" && target.audioField == "file") "prompt" else name
@@ -509,8 +436,6 @@ class WhisperVoiceInputHelper(
     /** Discards an in-progress recording, or ignores an upload already under way. */
     fun cancel() {
         generation++
-        live?.cancel()
-        live = null
         pendingStop?.let {
             mainHandler.removeCallbacks(it.runnable)
             try { it.recorder.stop() } catch (e: Exception) {}

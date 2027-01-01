@@ -67,11 +67,7 @@ class SpeechService : RecognitionService() {
         }
         val request = SpeechRequest.from(recognizerIntent)
         helper.language = request.language
-        val started = helper.startRecording { words ->
-            if (client === listener && request.partials && words.isNotBlank()) {
-                tell { listener.partialResults(textBundle(words)) }
-            }
-        }
+        val started = helper.startRecording()
         if (!started) {
             fail(listener, SpeechRecognizer.ERROR_AUDIO)
             return

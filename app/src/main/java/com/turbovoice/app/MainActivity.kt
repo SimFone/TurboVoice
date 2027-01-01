@@ -70,14 +70,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.voiceKeyButton).setOnClickListener {
             startActivity(Intent(this, VoiceSetupActivity::class.java))
         }
-        findViewById<Button>(R.id.voiceEngineButton).setOnClickListener {
-            VoiceSettings.setUsesLive(this, !VoiceSettings.usesLive(this))
-            refreshStatus()
-        }
-        findViewById<Button>(R.id.micSourceButton).setOnClickListener {
-            VoiceSettings.setUsesPlainMic(this, !VoiceSettings.usesPlainMic(this))
-            refreshStatus()
-        }
+        findViewById<Button>(R.id.micSourceButton).setOnClickListener { chooseMicrophone() }
         findViewById<Button>(R.id.otherAppsButton).setOnClickListener {
             VoiceSettings.setServesOtherApps(this, !VoiceSettings.servesOtherApps(this))
             refreshStatus()
@@ -85,14 +78,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.updateNowButton).setOnClickListener {
             startActivity(Intent(this, UpdateActivity::class.java))
         }
-        findViewById<Button>(R.id.setTriggerKeyButton).setOnClickListener {
-            startActivity(Intent(this, KeyCaptureActivity::class.java))
-        }
-        findViewById<Button>(R.id.clearTriggerKeyButton).setOnClickListener {
-            TriggerKeyStorage.clear(this)
-            Toast.makeText(this, "Trigger key cleared — voice input disabled until a new one is set", Toast.LENGTH_LONG).show()
-            refreshStatus()
-        }
+        findViewById<Button>(R.id.triggerKeyButton).setOnClickListener { showTriggerKeyMenu() }
         findViewById<Button>(R.id.checkUpdatesButton).setOnClickListener {
             checkForUpdate()
         }
@@ -139,16 +125,16 @@ class MainActivity : AppCompatActivity() {
         val accessibilityOn = isAccessibilityServiceEnabled()
         val overlayOn = OverlayPermission.isGranted(this)
         val apiKeySet = VoiceSettings.hasApiKey(this)
-        findViewById<Button>(R.id.voiceEngineButton).setText(
-            if (VoiceSettings.usesLive(this)) R.string.voice_engine_live else R.string.voice_engine_whisper
-        )
-        findViewById<Button>(R.id.micSourceButton).setText(
-            if (VoiceSettings.usesPlainMic(this)) R.string.mic_plain else R.string.mic_noise_filter
+        findViewById<Button>(R.id.micSourceButton).text = getString(
+            R.string.mic_button,
+            getString(if (VoiceSettings.usesPlainMic(this)) R.string.mic_plain else R.string.mic_noise_filter),
         )
         findViewById<Button>(R.id.otherAppsButton).setText(
             if (VoiceSettings.servesOtherApps(this)) R.string.other_apps_on else R.string.other_apps_off
         )
         val update = ProvisioningSettings.getAvailableUpdate(this)
+        findViewById<Button>(R.id.openOverlayButton).visibility =
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) View.VISIBLE else View.GONE
         findViewById<Button>(R.id.updateNowButton).apply {
             visibility = if (update != null) View.VISIBLE else View.GONE
             if (update != null) text = getString(R.string.update_to, update.versionName)
@@ -157,23 +143,66 @@ class MainActivity : AppCompatActivity() {
             R.string.voice_key_button,
             getString(if (apiKeySet) R.string.voice_key_set else R.string.voice_key_not_set),
         )
-        val triggerDescription = TriggerKeyStorage.get(this)?.let { TriggerKeys.describe(it) }
-            ?: "not set — voice input is disabled until one is chosen below"
+        val triggerKey = TriggerKeyStorage.get(this)?.let { TriggerKeys.describe(it) }
+        findViewById<Button>(R.id.triggerKeyButton).text =
+            getString(R.string.trigger_key_button, triggerKey ?: getString(R.string.trigger_key_none))
 
+        val missing = listOfNotNull(
+            R.string.main_need_code.takeIf { !apiKeySet },
+            R.string.main_need_mic.takeIf { !micOn },
+            R.string.main_need_accessibility.takeIf { !accessibilityOn },
+            R.string.main_need_trigger.takeIf { triggerKey == null },
+        )
+        findViewById<TextView>(R.id.summaryText).text =
+            if (missing.isEmpty()) getString(R.string.main_ready, triggerKey)
+            else getString(R.string.main_unfinished, missing.joinToString(", ") { getString(it) })
+
+        fun StringBuilder.line(ok: Boolean, text: String) = append(if (ok) "✓ " else "✗ ").append(text).append("\n")
         statusText.text = buildString {
-            append(if (micOn) "✓" else "✗").append(" Microphone permission granted\n")
-            append(if (accessibilityOn) "✓" else "✗").append(" Accessibility service enabled\n")
-            append(if (overlayOn) "✓" else "✗").append(" Overlay permission granted (for the \"Listening…\" indicator — not required for voice input itself to work)\n")
-            append(if (apiKeySet) "✓" else "✗").append(" Voice typing key set (Voice typing key, below)\n")
+            line(apiKeySet, "Setup code")
+            line(micOn, "Microphone permission")
+            line(accessibilityOn, "Accessibility, for hold-to-talk")
+            // Android 8 and newer show the strip without it.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) line(overlayOn, "Draw over other apps, for the \"Listening\" strip")
             if (VoiceSettings.servesOtherApps(this@MainActivity)) {
-                SpeechService.isDefault(this@MainActivity)?.let {
-                    append(if (it) "✓" else "✗").append(" Default speech service, for other apps' voice buttons (optional)\n")
+                SpeechService.isDefault(this@MainActivity)?.let { line(it, "Default speech service, for other apps (optional)") }
+            }
+            append("Version ").append(UpdateChecker.installedVersion(this@MainActivity))
+        }
+    }
+
+    /** One row on the main screen; changing and removing are one step in. */
+    private fun showTriggerKeyMenu() {
+        val isSet = TriggerKeyStorage.get(this) != null
+        val rows = if (isSet) {
+            arrayOf(getString(R.string.trigger_key_change), getString(R.string.trigger_key_remove))
+        } else {
+            arrayOf(getString(R.string.set_trigger_key))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.trigger_key_title)
+            .setItems(rows) { _, row ->
+                if (row == 0) {
+                    startActivity(Intent(this, KeyCaptureActivity::class.java))
+                } else {
+                    TriggerKeyStorage.clear(this)
+                    Toast.makeText(this, R.string.trigger_key_removed, Toast.LENGTH_LONG).show()
+                    refreshStatus()
                 }
             }
-            append("Trigger key: ").append(triggerDescription).append("\n")
-            append("Installed version: ").append(UpdateChecker.installedVersion(this@MainActivity)).append("\n\n")
-            append("How to use: tap into any text field in any app, then hold the trigger key, speak, and release. The transcribed text is pasted in at the cursor position. Outside a text field, the trigger key does its normal job.")
-        }
+            .show()
+    }
+
+    private fun chooseMicrophone() {
+        val rows = arrayOf(getString(R.string.mic_noise_filter_info), getString(R.string.mic_plain_info))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.mic_title)
+            .setSingleChoiceItems(rows, if (VoiceSettings.usesPlainMic(this)) 1 else 0) { dialog, row ->
+                VoiceSettings.setUsesPlainMic(this, row == 1)
+                refreshStatus()
+                dialog.dismiss()
+            }
+            .show()
     }
 
     // ---------------------------------------------------------------- Updates

@@ -7,11 +7,11 @@ The trigger key only records while the cursor is in a text field. Everywhere els
 Instructions for installing on Kyocera E4610 (for other models, check [Phones](#phones) first):
 1.	Install TurboVoice by sideloading the APK or install directly from Android studio.
 2.	It should open right away with a page of setting’s to set.
-3.	Click on the “accessibility” button, scroll to “TurboVoice”, select, hit down key, then hit up key, then hit OK. Scroll down and click on the OK button.
-4.	Back out to the main menu again, click on “overlay settings” scroll down and click on “Special access”, select “draw over other apps”, select “turbovoice” click up, then click back down, to select “permit drawing”, ensure that it now says “ON”.
-5.	Grant microphone permission.
-6.	Set the trigger key. Press the button that you want to push to start the transcribing, it will automatically remember the key, and return to the Main menu.
-7.	Set the voice typing key (see below). Click on “Voice typing key”, then “Scan QR setup code” or “Paste setup link”. Check the number of characters, then click on “Save”.
+3.	The setup buttons are at the bottom of the page. Click on “Accessibility settings”, scroll to “TurboVoice”, select, hit down key, then hit up key, then hit OK. Scroll down and click on the OK button.
+4.	Back out to the main menu again, click on “Draw over other apps”, scroll down and click on “Special access”, select “draw over other apps”, select “turbovoice” click up, then click back down, to select “permit drawing”, ensure that it now says “ON”.
+5.	Click on “Microphone permission” and allow it.
+6.	Click on “Trigger key”, then “Set trigger key”. Press the button that you want to push to start the transcribing, it will automatically remember the key, and return to the Main menu.
+7.	Add the setup code (see below). Click on “Setup code”, then “Scan QR setup code” or “Paste setup link”. Check the number of characters, then click on “Save”.
 
  	This app is using DeepInfra’s Whisper Speech-to-text service (whisper-large-v3-turbo). One key works for TurboType, TurboVoice, TurboText and TurboTranslate, and one setup code (QR code or link) sets up all four apps.
 
@@ -81,7 +81,9 @@ adb shell 'S=com.turbovoice.app/com.turbovoice.app.TurboVoiceAccessibilityServic
 ```
 Open TurboVoice afterwards: it should say "✓ Accessibility service enabled". Force-stopping the app turns the service off again. If the trigger key stops working after an update, turn the service off and on once.
 
-## Voice key
+## Voice key and setup code
+
+The voice key is the secret code from the voice service. It gets onto the phone as a setup code, so on the phone everything is called “Setup code”.
 
 How to get a DeepInfra key:
 1.	Sign up at deepinfra.com.
@@ -90,34 +92,24 @@ How to get a DeepInfra key:
 
 How to make the setup code: on a computer, open tools/setup-code/setup-code.html from this repo (it works offline and sends nothing anywhere). Paste the key into “Voice API key”. It shows a QR code and a setup link.
 
-How to put it on the phone, from the TurboVoice main screen, click on “Voice typing key”:
+How to put it on the phone, from the TurboVoice main screen, click on “Setup code”:
 1.	“Scan QR setup code”: answer “Yes, scan it”, allow the camera, and point it at the QR code. OK turns the light on and off.
 2.	Or “Paste setup link”: copy the link on the phone first (for example from a text), then click on it. TurboVoice clears the clipboard after reading it.
-If you press your trigger key in a text field before a key is set, it says “No voice key. Set it up now? OK = yes”. Press OK within 5 seconds to go straight to the setup screen.
+If you press your trigger key in a text field before a setup code is added, it says “No setup code. Add it now? OK = yes”. Press OK within 5 seconds to go straight to the setup screen.
 
 Warning: the setup link and QR code only scramble the key so it doesn’t show as plain text. It is NOT encryption. Anyone with the link can get the key back, so treat the link and QR code like the key itself.
 
-**Voice engine** (button on the main screen):
-- **Whisper**, the default (whisper-large-v3-turbo). It is sent the recording, the phone's
-  language and nothing else: no example sentence, so it writes down what you said instead of
-  tidying it into full sentences. A clip with no speech in it isn't sent at all ("Didn't catch
-  that"), and any part of the answer that Whisper itself marks as "probably not speech" is left
-  out, so it doesn't type phrases you never said. Real short replies such as "Thank you." are
-  typed. Only the silence before you start speaking is cut, and recording goes on a quarter second after you let go, so the end is never cut off.
-- **Live (test)**: your voice streams to DeepInfra's live speech model while you hold the key,
-  the words so far show in the strip over the notification bar, and the text is pasted when you let go.
-  English only; if it fails, the recording goes to Whisper.
+**What gets typed.** Whisper is sent the recording, the phone's language and nothing else: no example sentence, so it writes down what you said instead of tidying it into full sentences. A clip with no speech in it isn't sent at all ("Didn't catch that"), and any part of the answer that Whisper itself marks as "probably not speech" is left out. Sounds it labels, such as `*crickets*` or "(whistling)", are never typed. Real short replies such as "Thank you." are. Only the silence before you start speaking is cut, and recording goes on a quarter second after you let go, so the end is never cut off.
 
 **Weak connection.** If the text hasn't arrived about 15 seconds after you let go (a little longer for long recordings), it stops waiting and says "Weak signal. Try again".
 
-**Microphone** (button on the main screen): **Noise filter** (the default) records through the
+**Microphone** (on the main screen): **Noise filter** (the default) records through the
 phone's call path, which filters background noise; **Plain** uses the ordinary microphone. Try
 Plain if words get cut off or sound muffled.
 
 **Privacy.** What leaves the phone when you use voice typing: the recording of what you said,
-from pressing the trigger key to letting go, and (Whisper) the phone's language. Nothing else.
-With the live engine the sound is streamed while you hold the key; with Whisper it is sent when
-you let go. Both go over an encrypted connection to DeepInfra, or to your admin's server if one
+from pressing the trigger key to letting go, and the phone's language. Nothing else.
+It is sent when you let go, over an encrypted connection to DeepInfra, or to your admin's server if one
 is set. DeepInfra says it keeps what you send in memory only while turning it into text, deletes
 it right after, and doesn't use it to train models
 ([DeepInfra data privacy](https://docs.deepinfra.com/account/data-privacy)); that is DeepInfra's
@@ -163,7 +155,7 @@ adb shell settings put secure voice_recognition_service com.turbovoice.app/com.t
 
 ## In-app updates
 
-TurboVoice updates itself from this repo's GitHub Releases, the same way FlipLaunch does. It checks about once a week by itself. When there is a newer version, a notification says "TurboVoice update ready", and comes back once a week until you update. Select it, or the **Update** button at the top of the main screen. On Wi-Fi the download starts right away; on mobile data it shows the size and asks first. Then choose Install. The "Check for Updates" button at the bottom of the main screen checks right away. The first time you install an update, Android asks you to allow "Install unknown apps" for TurboVoice.
+TurboVoice updates itself from this repo's GitHub Releases, the same way FlipLaunch does. It checks about once a week by itself. When there is a newer version, a notification says "TurboVoice update ready", and comes back once a week until you update. Select it, or the **Update** button at the top of the main screen. On Wi-Fi the download starts right away; on mobile data it shows the size and asks first. Then choose Install. The "Check for updates" button on the main screen checks right away. The first time you install an update, Android asks you to allow "Install unknown apps" for TurboVoice.
 
 ## Publishing a release
 
