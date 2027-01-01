@@ -67,6 +67,9 @@ class WhisperVoiceInputHelper(private val context: Context) {
     /** bumped by cancel(), so an upload already under way is ignored. */
     @Volatile private var generation = 0
 
+    /** How long recording goes on after the key comes up. */
+    private val TAIL_MS = 250L
+
     /** The live session while the key is held (live engine), else null. */
     private var live: LiveSession? = null
 
@@ -90,6 +93,7 @@ class WhisperVoiceInputHelper(private val context: Context) {
     /** Call on key-down. Returns false if recording couldn't start. [onPartial] gets the words
      *  so far while the live engine listens (on the main thread). */
     fun startRecording(onPartial: (String) -> Unit = {}): Boolean {
+        flushPendingStop()
         val setup = VoiceSettings.current(context)
         if (usesLive(setup)) {
             val myGeneration = generation
@@ -219,6 +223,29 @@ class WhisperVoiceInputHelper(private val context: Context) {
             onError("Recording didn't start")
             return
         }
+        // Keep recording a moment after the key comes up, so a word finished right at the
+        // release isn't clipped (owner, 2026-12-31: "it lets a little off of the end").
+        val stop = Runnable {
+            pendingStop = null
+            finishRecording(mr, file, onResult, onError)
+        }
+        pendingStop = PendingStop(stop, mr, file)
+        mainHandler.postDelayed(stop, TAIL_MS)
+    }
+
+    /** A Whisper recording still running for [TAIL_MS] after the key came up. */
+    private class PendingStop(val runnable: Runnable, val recorder: MediaRecorder, val file: File)
+
+    private var pendingStop: PendingStop? = null
+
+    /** Runs a pending stop now (a new press came during the tail). */
+    private fun flushPendingStop() {
+        val pending = pendingStop ?: return
+        mainHandler.removeCallbacks(pending.runnable)
+        pending.runnable.run()
+    }
+
+    private fun finishRecording(mr: MediaRecorder, file: File, onResult: (String) -> Unit, onError: (String) -> Unit) {
         try {
             mr.stop()
         } catch (e: Exception) {
@@ -429,6 +456,13 @@ class WhisperVoiceInputHelper(private val context: Context) {
         generation++
         live?.cancel()
         live = null
+        pendingStop?.let {
+            mainHandler.removeCallbacks(it.runnable)
+            try { it.recorder.stop() } catch (e: Exception) {}
+            it.recorder.release()
+            it.file.delete()
+        }
+        pendingStop = null
         try {
             recorder?.stop()
         } catch (e: Exception) {

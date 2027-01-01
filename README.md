@@ -30,7 +30,7 @@ Warning: the setup link and QR code only scramble the key so it doesn’t show a
   tidying it into full sentences. A clip with no speech in it isn't sent at all ("Didn't catch
   that"), and any part of the answer that Whisper itself marks as "probably not speech" is left
   out, so it doesn't type phrases you never said. Real short replies such as "Thank you." are
-  typed. Only the silence at the start and end of a clip is cut.
+  typed. Only the silence before you start speaking is cut, and recording goes on a quarter second after you let go, so the end is never cut off.
 - **Live (test)**: your voice streams to DeepInfra's live speech model while you hold the key,
   the words so far show at the top of the screen, and the text is pasted when you let go.
   English only; if it fails, the recording goes to Whisper.

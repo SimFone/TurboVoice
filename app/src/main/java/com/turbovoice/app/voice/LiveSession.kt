@@ -111,6 +111,8 @@ class LiveSession(
     /** Stops recording, waits for the final words and returns what happened. Blocking: call it
      *  off the main thread. */
     fun finish(): Outcome {
+        // Keep listening a moment after the key comes up, so the last word isn't clipped.
+        Thread.sleep(250)
         running = false
         reader?.join(1000)
         try { record?.stop() } catch (e: Exception) {}

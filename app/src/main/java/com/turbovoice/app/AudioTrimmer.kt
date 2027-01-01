@@ -1,5 +1,6 @@
 // Reports a clip with no speech at all as SILENT (2026-12-31), so it isn't sent to Whisper.
-// Trims only the silence at the start and end, with 300 ms padding (as TurboType, 2026-12-28:
+// Trims only the silence before speech starts (2026-12-31; it used to trim the end too and lost
+// quiet trailing words). Earlier: trimmed only the start and end, with 300 ms padding (as TurboType, 2026-12-28:
 // cutting the pauses inside a clip lost words, and the joined pieces made Whisper skip parts).
 package com.turbovoice.app
 
@@ -59,22 +60,21 @@ object AudioTrimmer {
                 return Result.SILENT
             }
 
-            // One segment from the first to the last speech point (as TurboType). Pauses inside
-            // the clip are kept (2026-12-28); only the silence at the ends goes.
-            val paddingUs = 300_000L // cushion so quiet word starts and ends aren't clipped
+            // Only the silence before the first speech point goes; everything after it is kept
+            // to the very end (2026-12-31: judging the end by loudness cut 2.7-3.5 s of quiet
+            // trailing speech off every clip).
+            val paddingUs = 300_000L // cushion so a quiet first word isn't clipped
             val duration = energyMarks.last().first
-            val segments = listOf(
-                (speechPoints.first() - paddingUs).coerceAtLeast(0) to
-                    (speechPoints.last() + paddingUs).coerceAtMost(duration)
-            )
-
-            val totalKept = segments.sumOf { it.second - it.first }
-            if (totalKept > duration - 300_000L) {
-                Log.i(TAG, "skipped: not enough silence to bother (duration=${duration}us, kept=${totalKept}us)")
+            val start = (speechPoints.first() - paddingUs).coerceAtLeast(0)
+            val totalKept = duration - start
+            if (totalKept > duration - 500_000L) {
+                Log.i(TAG, "skipped: not enough silence before speech to bother (duration=${duration}us, kept=${totalKept}us)")
                 return Result.UNTRIMMED
             }
 
-            Log.i(TAG, "trimming: duration=${duration}us -> ${segments.size} segment(s), keeping ${totalKept}us total: $segments")
+            // The copy runs to the end of the file, whatever the analysis saw as the last sample.
+            val segments = listOf(start to Long.MAX_VALUE / 4)
+            Log.i(TAG, "trimming: duration=${duration}us, cutting ${start}us of silence before speech, keeping the rest to the end")
             if (extractSegments(inputFile, outputFile, segments)) Result.TRIMMED else Result.UNTRIMMED
         } catch (e: Exception) {
             Log.w(TAG, "trimSilence failed, will use original file instead", e)
