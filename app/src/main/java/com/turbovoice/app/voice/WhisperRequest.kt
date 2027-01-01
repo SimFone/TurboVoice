@@ -24,10 +24,6 @@ object WhisperRequest {
     /** Java's old codes and other spellings that Whisper names differently. */
     private val ALIASES = mapOf("iw" to "he", "in" to "id", "ji" to "yi", "nb" to "no", "jv" to "jw", "fil" to "tl")
 
-    /** A well-punctuated English sentence. Whisper copies the style of its prompt, so this
-     *  brings back full stops, commas, question marks and capitals. English only. */
-    const val ENGLISH_PROMPT = "Hi, I'm texting you. Is that okay? Yes, see you at 5:30."
-
     /** The phone's language (e.g. Locale.getDefault().language) as Whisper names it, or null
      *  when Whisper doesn't know it (then Whisper detects the language itself). */
     fun whisperLanguage(phoneLanguage: String?): String? {
@@ -36,33 +32,41 @@ object WhisperRequest {
         return mapped.takeIf { it in WHISPER_LANGUAGES }
     }
 
-    /** The prompt: the English sentence, in English only. The user's names and words were
-     *  sent here too (2026-12-23) but made DeepInfra answer every clip with nothing, even at
-     *  200 characters (2026-12-28), so they were removed (owner's choice). */
-    fun prompt(phoneLanguage: String?): String? =
-        if (whisperLanguage(phoneLanguage) == "en") ENGLISH_PROMPT else null
-
-    /** The extra form fields for one clip. */
+    /** The extra form fields for one clip: temperature 0 and the phone's language. No prompt:
+     *  an example sentence (sent 2026-12-17 to 12-31) made Whisper rewrite speech into tidy
+     *  sentences and invent text on silence; the Groq version sent none (owner, 2026-12-31). */
     fun formFields(phoneLanguage: String?): List<Pair<String, String>> {
         val fields = mutableListOf("temperature" to "0")
         val language = whisperLanguage(phoneLanguage)
         if (language != null) fields += "language" to language
-        prompt(phoneLanguage)?.let { fields += "initial_prompt" to it }
         return fields
     }
 
-    /** True when [text] reads the whole English prompt sentence back, as Whisper sometimes does
-     *  on near-silence: every word of the result is from the prompt and all of its words are
-     *  there. Real replies made of some of its words ("Yes, see you") are kept. */
-    fun isPromptEcho(text: String, phoneLanguage: String?): Boolean {
-        val prompt = prompt(phoneLanguage) ?: return false
-        val promptWords = wordsOf(prompt).toHashSet()
-        val result = wordsOf(text).toHashSet()
-        return result.isNotEmpty() && promptWords.containsAll(result) && result.containsAll(promptWords)
-    }
+    /** How long to wait for the text of a [clipMs] long recording before giving up on a weak
+     *  connection: 15 seconds, plus half the clip's length for sending a longer one, 45 at most. */
+    fun timeoutMs(clipMs: Long): Long = (15_000L + clipMs / 2).coerceAtMost(45_000L)
 
-    private fun wordsOf(text: String): List<String> =
-        text.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).map { it.trim('\'') }.filter { it.isNotEmpty() }
+    /** One piece of Whisper's answer, with its own scores (null when the service left them out). */
+    data class Segment(
+        val text: String,
+        val noSpeechProb: Double?,
+        val avgLogprob: Double?,
+        val compressionRatio: Double?,
+    )
+
+    /** True when Whisper itself marks [s] as made up: OpenAI Whisper's own no-speech rule
+     *  (no_speech_prob over 0.6 with avg_logprob under -1), or text that repeats itself
+     *  (compression_ratio over 2.4). Missing scores never drop a piece. */
+    fun isMadeUp(s: Segment): Boolean =
+        (s.noSpeechProb != null && s.avgLogprob != null && s.noSpeechProb > 0.6 && s.avgLogprob < -1.0) ||
+            (s.compressionRatio != null && s.compressionRatio > 2.4)
+
+    /** The text to type: [fullText] when there are no pieces or none is made up, otherwise the
+     *  pieces that are left, joined (owner, 2026-12-31: no made-up phrases). */
+    fun spokenText(fullText: String, segments: List<Segment>): String {
+        if (segments.isEmpty() || segments.none(::isMadeUp)) return fullText.trim()
+        return segments.filterNot(::isMadeUp).map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+    }
 
     /** What Whisper is known to "hear" in noise, silence or a pause. A result that is only one
      *  of these is dropped. Compared lower-case, without punctuation or spaces at the ends.
@@ -74,7 +78,31 @@ object WhisperRequest {
         "please subscribe", "subscribe", "like and subscribe", "uh", "um", "hmm",
         "music", "applause", "silence", "blank_audio", "inaudible",
         "i'm a kid", "the end",
+        // Owner, 2027-01-01: whistling was typed as the word.
+        "whistling", "whistles", "whistle", "whistling sound", "whistle blowing", "sound of whistling",
     )
+
+    /** "*crickets*": always a sound, whatever it says (owner, 2027-01-01). */
+    private val STARRED = Regex("\\*+[^*\\s](?:[^*]*[^*\\s])?\\*+")
+
+    /** "[...]" or "(...)": a sound when it names one (SOUND). */
+    private val LABEL = Regex("\\[([^\\[\\]]*)]|\\(([^()]*)\\)")
+
+    private val SOUND = Regex(
+        "\\b(whistl\\w*|music\\w*|applau\\w*|clapping|laugh\\w*|chuckl\\w*|giggl\\w*|cough\\w*|sneez\\w*|" +
+            "sniff\\w*|sigh\\w*|gasp\\w*|breath\\w*|hum|hums|humming|singing|silence|noises?|sounds?|static|" +
+            "beep\\w*|buzz\\w*|ringing|click\\w*|knock\\w*|bark\\w*|chirp\\w*|wind|engine|inaudible|" +
+            "blank_audio|unintelligible|indistinct|speaking in foreign language|foreign)\\b"
+    )
+
+    /** [text] without Whisper's sound labels, such as "*crickets*", "(whistling)" or "[Music]". Other
+     *  words in brackets stay, like the area code in "(555) 123-4567". */
+    fun withoutSoundLabels(text: String): String {
+        val cleaned = LABEL.replace(STARRED.replace(text, " ")) { if (SOUND.containsMatchIn(it.value.lowercase())) " " else it.value }
+            .replace(Regex("[♪♫]+"), " ")
+        if (cleaned == text) return text
+        return cleaned.replace(Regex("\\s+([.,!?])"), "$1").replace(Regex("\\s+"), " ").trim()
+    }
 
     /** True when [text] is nothing but a noise/silence hallucination (or empty punctuation). */
     fun isHallucination(text: String): Boolean {

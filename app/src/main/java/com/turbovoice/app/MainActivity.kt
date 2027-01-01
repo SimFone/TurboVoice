@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.KeyEvent
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -22,12 +22,19 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
 
-    /** Runs the update check/download off the main thread (see [maybeCheckForUpdate]). */
+    /** Runs the update check off the main thread (see [maybeCheckForUpdate]). */
     private val updateLoader = BackgroundLoader()
+
+    /** Set when the user is sent to turn the service on, to offer help if it's still off. */
+    private var sentToAccessibilitySettings = false
 
     private val requestMicPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { refreshStatus() }
+
+    private val requestNotifications = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +43,7 @@ class MainActivity : AppCompatActivity() {
 
         statusText = findViewById(R.id.statusText)
         findViewById<Button>(R.id.openAccessibilityButton).setOnClickListener {
+            sentToAccessibilitySettings = true
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         findViewById<Button>(R.id.openOverlayButton).setOnClickListener {
@@ -62,14 +70,15 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.voiceKeyButton).setOnClickListener {
             startActivity(Intent(this, VoiceSetupActivity::class.java))
         }
-        findViewById<Button>(R.id.setTriggerKeyButton).setOnClickListener {
-            startActivity(Intent(this, KeyCaptureActivity::class.java))
-        }
-        findViewById<Button>(R.id.clearTriggerKeyButton).setOnClickListener {
-            TriggerKeyStorage.setTriggerKeycode(this, -1)
-            Toast.makeText(this, "Trigger key cleared — voice input disabled until a new one is set", Toast.LENGTH_LONG).show()
+        findViewById<Button>(R.id.micSourceButton).setOnClickListener { chooseMicrophone() }
+        findViewById<Button>(R.id.otherAppsButton).setOnClickListener {
+            VoiceSettings.setServesOtherApps(this, !VoiceSettings.servesOtherApps(this))
             refreshStatus()
         }
+        findViewById<Button>(R.id.updateNowButton).setOnClickListener {
+            startActivity(Intent(this, UpdateActivity::class.java))
+        }
+        findViewById<Button>(R.id.triggerKeyButton).setOnClickListener { showTriggerKeyMenu() }
         findViewById<Button>(R.id.checkUpdatesButton).setOnClickListener {
             checkForUpdate()
         }
@@ -80,7 +89,28 @@ class MainActivity : AppCompatActivity() {
         refreshStatus()
         // Another Turbo app or the MDM may have a newer voice setup.
         KeyShare.syncAsync(this) { changed -> if (changed && !isFinishing) refreshStatus() }
-        maybeCheckForUpdate()
+        // One prompt at a time: the update check waits for the next visit.
+        if (!maybeShowAccessibilityHelp() && !maybeAskForNotifications()) maybeCheckForUpdate()
+        UpdateJob.schedule(this)
+        UpdateNotice.clearIfDone(this)
+    }
+
+    /** Back from Accessibility settings with the service still off: on some phones the switch
+     *  doesn't work, so say what does. Returns true if it was shown. */
+    private fun maybeShowAccessibilityHelp(): Boolean {
+        if (!sentToAccessibilitySettings) return false
+        sentToAccessibilitySettings = false
+        if (isAccessibilityServiceEnabled()) return false
+        var message = getString(R.string.accessibility_help)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            message = getString(R.string.accessibility_help_restricted) + "\n\n" + message
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.accessibility_help_title)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        return true
     }
 
     override fun onDestroy() {
@@ -93,28 +123,86 @@ class MainActivity : AppCompatActivity() {
             this, Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         val accessibilityOn = isAccessibilityServiceEnabled()
-        val overlayOn = Settings.canDrawOverlays(this)
+        val overlayOn = OverlayPermission.isGranted(this)
         val apiKeySet = VoiceSettings.hasApiKey(this)
+        findViewById<Button>(R.id.micSourceButton).text = getString(
+            R.string.mic_button,
+            getString(if (VoiceSettings.usesPlainMic(this)) R.string.mic_plain else R.string.mic_noise_filter),
+        )
+        findViewById<Button>(R.id.otherAppsButton).setText(
+            if (VoiceSettings.servesOtherApps(this)) R.string.other_apps_on else R.string.other_apps_off
+        )
+        val update = ProvisioningSettings.getAvailableUpdate(this)
+        findViewById<Button>(R.id.openOverlayButton).visibility =
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.updateNowButton).apply {
+            visibility = if (update != null) View.VISIBLE else View.GONE
+            if (update != null) text = getString(R.string.update_to, update.versionName)
+        }
         findViewById<Button>(R.id.voiceKeyButton).text = getString(
             R.string.voice_key_button,
             getString(if (apiKeySet) R.string.voice_key_set else R.string.voice_key_not_set),
         )
-        val triggerKeycode = TriggerKeyStorage.getTriggerKeycode(this)
-        val triggerDescription = if (triggerKeycode != null) {
-            KeyEvent.keyCodeToString(triggerKeycode)
-        } else {
-            "not set — voice input is disabled until one is chosen below"
-        }
+        val triggerKey = TriggerKeyStorage.get(this)?.let { TriggerKeys.describe(it) }
+        findViewById<Button>(R.id.triggerKeyButton).text =
+            getString(R.string.trigger_key_button, triggerKey ?: getString(R.string.trigger_key_none))
 
+        val missing = listOfNotNull(
+            R.string.main_need_code.takeIf { !apiKeySet },
+            R.string.main_need_mic.takeIf { !micOn },
+            R.string.main_need_accessibility.takeIf { !accessibilityOn },
+            R.string.main_need_trigger.takeIf { triggerKey == null },
+        )
+        findViewById<TextView>(R.id.summaryText).text =
+            if (missing.isEmpty()) getString(R.string.main_ready, triggerKey)
+            else getString(R.string.main_unfinished, missing.joinToString(", ") { getString(it) })
+
+        fun StringBuilder.line(ok: Boolean, text: String) = append(if (ok) "✓ " else "✗ ").append(text).append("\n")
         statusText.text = buildString {
-            append(if (micOn) "✓" else "✗").append(" Microphone permission granted\n")
-            append(if (accessibilityOn) "✓" else "✗").append(" Accessibility service enabled\n")
-            append(if (overlayOn) "✓" else "✗").append(" Overlay permission granted (for the \"Listening…\" indicator — not required for voice input itself to work)\n")
-            append(if (apiKeySet) "✓" else "✗").append(" Voice typing key set (Voice typing key, below)\n")
-            append("Trigger key: ").append(triggerDescription).append("\n")
-            append("Installed version: ").append(UpdateChecker.installedVersion(this@MainActivity)).append("\n\n")
-            append("How to use: tap into any text field in any app, then hold the trigger key, speak, and release. The transcribed text is pasted in at the cursor position.")
+            line(apiKeySet, "Setup code")
+            line(micOn, "Microphone permission")
+            line(accessibilityOn, "Accessibility, for hold-to-talk")
+            // Android 8 and newer show the strip without it.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) line(overlayOn, "Draw over other apps, for the \"Listening\" strip")
+            if (VoiceSettings.servesOtherApps(this@MainActivity)) {
+                SpeechService.isDefault(this@MainActivity)?.let { line(it, "Default speech service, for other apps (optional)") }
+            }
+            append("Version ").append(UpdateChecker.installedVersion(this@MainActivity))
         }
+    }
+
+    /** One row on the main screen; changing and removing are one step in. */
+    private fun showTriggerKeyMenu() {
+        val isSet = TriggerKeyStorage.get(this) != null
+        val rows = if (isSet) {
+            arrayOf(getString(R.string.trigger_key_change), getString(R.string.trigger_key_remove))
+        } else {
+            arrayOf(getString(R.string.set_trigger_key))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.trigger_key_title)
+            .setItems(rows) { _, row ->
+                if (row == 0) {
+                    startActivity(Intent(this, KeyCaptureActivity::class.java))
+                } else {
+                    TriggerKeyStorage.clear(this)
+                    Toast.makeText(this, R.string.trigger_key_removed, Toast.LENGTH_LONG).show()
+                    refreshStatus()
+                }
+            }
+            .show()
+    }
+
+    private fun chooseMicrophone() {
+        val rows = arrayOf(getString(R.string.mic_noise_filter_info), getString(R.string.mic_plain_info))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.mic_title)
+            .setSingleChoiceItems(rows, if (VoiceSettings.usesPlainMic(this)) 1 else 0) { dialog, row ->
+                VoiceSettings.setUsesPlainMic(this, row == 1)
+                refreshStatus()
+                dialog.dismiss()
+            }
+            .show()
     }
 
     // ---------------------------------------------------------------- Updates
@@ -125,37 +213,30 @@ class MainActivity : AppCompatActivity() {
      * user whether to install it. The Check for Updates button checks on demand.
      */
     private fun maybeCheckForUpdate() {
-        val now = System.currentTimeMillis()
-        val last = ProvisioningSettings.getLastUpdateCheckAt(this)
-        // A last-check time in the future means the clock was turned back; check anyway.
-        if (now - last in 0 until UpdateChecker.CHECK_INTERVAL_MS) return
-        // Recorded up front so resumes while the check is in flight don't start another.
-        ProvisioningSettings.setLastUpdateCheckAt(this, now)
+        if (!UpdateChecker.isCheckDue(this)) return
         updateLoader.load(
-            produce = {
-                try {
-                    Result.success(UpdateChecker.fetchLatest(this))
-                } catch (e: Exception) {
-                    Result.failure(e)
-                }
-            },
-            consume = { result ->
-                result.onFailure {
-                    // Offline or rate-limited: try again in a day rather than a week.
-                    ProvisioningSettings.setLastUpdateCheckAt(
-                        this,
-                        now - UpdateChecker.CHECK_INTERVAL_MS + UpdateChecker.RETRY_AFTER_FAILURE_MS,
-                    )
-                }
-                val release = result.getOrNull() ?: return@load
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                    showUpdatePrompt(release, updateLoader)
-                } else {
-                    // This screen was left mid-check; ask on the next resume instead.
-                    ProvisioningSettings.setLastUpdateCheckAt(this, 0L)
+            // A failed check is dropped by BackgroundLoader and tried again in a day.
+            produce = { UpdateChecker.check(this) },
+            consume = { release ->
+                refreshStatus()
+                // If this screen was left mid-check, the Update button and the notification do it.
+                if (release != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    showUpdatePrompt(release)
                 }
             },
         )
+    }
+
+    /** Android 13 and newer: asks once to show notifications, for the update notice. Returns
+     *  true if it asked. */
+    private fun maybeAskForNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        if (ProvisioningSettings.wasAskedForNotifications(this)) return false
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return false
+        ProvisioningSettings.setAskedForNotifications(this)
+        requestNotifications.launch(permission)
+        return true
     }
 
     /** Manual counterpart to the weekly automatic check ([maybeCheckForUpdate]). */
@@ -164,19 +245,20 @@ class MainActivity : AppCompatActivity() {
         updateLoader.load(
             produce = {
                 try {
-                    Result.success(UpdateChecker.fetchLatest(this))
+                    Result.success(UpdateChecker.check(this))
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
             },
             consume = { result ->
+                refreshStatus()
                 val release = result.getOrNull()
                 when {
                     result.isFailure ->
                         Toast.makeText(this, R.string.update_check_failed, Toast.LENGTH_LONG).show()
                     release == null ->
                         Toast.makeText(this, R.string.update_up_to_date, Toast.LENGTH_SHORT).show()
-                    else -> showUpdatePrompt(release, updateLoader)
+                    else -> showUpdatePrompt(release)
                 }
             },
         )

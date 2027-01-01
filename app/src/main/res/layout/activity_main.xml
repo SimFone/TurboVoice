@@ -26,82 +26,129 @@
             android:textSize="18sp"
             android:layout_marginBottom="16dp" />
 
-        <TextView
-            android:id="@+id/statusText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#AAAAAA"
-            android:textSize="14sp"
-            android:layout_marginBottom="20dp" />
-
         <Button
-            android:id="@+id/openAccessibilityButton"
+            android:id="@+id/updateNowButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
             android:background="@drawable/settings_button_bg"
-            android:textColor="@android:color/white"
-            android:padding="12dp"
-            android:text="Open Accessibility Settings"
-            android:layout_marginBottom="8dp" />
-
-        <Button
-            android:id="@+id/openOverlayButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/settings_button_bg"
-            android:textColor="@android:color/white"
-            android:padding="12dp"
-            android:text="Open Overlay Permission Settings"
-            android:layout_marginBottom="8dp" />
-
-        <Button
-            android:id="@+id/requestMicButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/settings_button_bg"
-            android:textColor="@android:color/white"
-            android:padding="12dp"
-            android:text="Grant Microphone Permission"
-            android:layout_marginBottom="8dp" />
-
-        <Button
-            android:id="@+id/voiceKeyButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/settings_button_bg"
-            android:textColor="@android:color/white"
             android:padding="12dp"
             android:textAllCaps="false"
-            android:layout_marginBottom="8dp" />
+            android:textColor="@android:color/white"
+            android:visibility="gone" />
 
-        <Button
-            android:id="@+id/setTriggerKeyButton"
+        <TextView
+            android:id="@+id/summaryText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/settings_button_bg"
+            android:layout_marginBottom="12dp"
             android:textColor="@android:color/white"
-            android:padding="12dp"
-            android:text="@string/set_trigger_key"
-            android:layout_marginBottom="8dp" />
+            android:textSize="16sp" />
 
+        <!-- Used most -->
         <Button
-            android:id="@+id/clearTriggerKeyButton"
+            android:id="@+id/triggerKeyButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
             android:background="@drawable/settings_button_bg"
-            android:textColor="@android:color/white"
             android:padding="12dp"
-            android:text="@string/clear_trigger_key"
-            android:layout_marginBottom="8dp" />
+            android:textAllCaps="false"
+            android:textColor="@android:color/white" />
+
+        <Button
+            android:id="@+id/micSourceButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/settings_button_bg"
+            android:padding="12dp"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white" />
+
+        <Button
+            android:id="@+id/otherAppsButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/settings_button_bg"
+            android:padding="12dp"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white" />
 
         <Button
             android:id="@+id/checkUpdatesButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
             android:background="@drawable/settings_button_bg"
-            android:textColor="@android:color/white"
             android:padding="12dp"
-            android:text="@string/check_updates" />
+            android:text="@string/check_updates"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white" />
+
+        <!-- Needed once, when setting up the phone -->
+        <TextView
+            android:id="@+id/setupHeading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:layout_marginTop="12dp"
+            android:text="@string/main_setup"
+            android:textStyle="bold"
+            android:textColor="@android:color/white"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/voiceKeyButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/settings_button_bg"
+            android:padding="12dp"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white" />
+
+        <Button
+            android:id="@+id/requestMicButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/settings_button_bg"
+            android:padding="12dp"
+            android:text="@string/main_mic_permission"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white" />
+
+        <Button
+            android:id="@+id/openAccessibilityButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/settings_button_bg"
+            android:padding="12dp"
+            android:text="@string/main_accessibility"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white" />
+
+        <Button
+            android:id="@+id/openOverlayButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/settings_button_bg"
+            android:padding="12dp"
+            android:text="@string/main_overlay"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:textColor="#AAAAAA"
+            android:textSize="14sp" />
 
     </LinearLayout>
 
