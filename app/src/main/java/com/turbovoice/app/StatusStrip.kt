@@ -103,7 +103,7 @@ class StatusStrip(context: Context, private val level: () -> Int) : View(context
             else -> return
         }
         frame++
-        postInvalidateDelayed(if (mode == Mode.LISTENING) 90L else 220L)
+        postInvalidateDelayed(if (mode == Mode.LISTENING) 130L else 450L)
     }
 
     private fun drawMic(canvas: Canvas, x: Float, middle: Float) {
@@ -129,7 +129,7 @@ class StatusStrip(context: Context, private val level: () -> Int) : View(context
         loudness = if (now > loudness) now else loudness * 0.6f + now * 0.4f
         shape.color = BAR
         for ((i, weight) in BARS.withIndex()) {
-            val wobble = 0.7f + 0.3f * sin(frame * 1.9f + i * 2f)
+            val wobble = 0.7f + 0.3f * sin(frame * 1.4f + i * 2f)
             val tall = (3 + 13 * weight * loudness * wobble) * unit
             val left = x + i * 5 * unit
             rect.set(left, middle - tall / 2, left + 3 * unit, middle + tall / 2)
