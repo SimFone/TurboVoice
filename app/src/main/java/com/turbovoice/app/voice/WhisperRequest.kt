@@ -78,7 +78,28 @@ object WhisperRequest {
         "please subscribe", "subscribe", "like and subscribe", "uh", "um", "hmm",
         "music", "applause", "silence", "blank_audio", "inaudible",
         "i'm a kid", "the end",
+        // Owner, 2027-01-01: whistling was typed as the word.
+        "whistling", "whistles", "whistle", "whistling sound", "whistle blowing", "sound of whistling",
     )
+
+    /** "[...]", "(...)" or "*...*": how Whisper writes a sound that isn't speech. */
+    private val LABEL = Regex("\\[([^\\[\\]]*)]|\\(([^()]*)\\)|\\*([^*]*)\\*")
+
+    private val SOUND = Regex(
+        "\\b(whistl\\w*|music\\w*|applau\\w*|clapping|laugh\\w*|chuckl\\w*|giggl\\w*|cough\\w*|sneez\\w*|" +
+            "sniff\\w*|sigh\\w*|gasp\\w*|breath\\w*|hum|hums|humming|singing|silence|noises?|sounds?|static|" +
+            "beep\\w*|buzz\\w*|ringing|click\\w*|knock\\w*|bark\\w*|chirp\\w*|wind|engine|inaudible|" +
+            "blank_audio|unintelligible|indistinct|speaking in foreign language|foreign)\\b"
+    )
+
+    /** [text] without Whisper's sound labels, such as "(whistling)" or "[Music]". Other words in
+     *  brackets stay, like the area code in "(555) 123-4567". */
+    fun withoutSoundLabels(text: String): String {
+        val cleaned = LABEL.replace(text) { if (SOUND.containsMatchIn(it.value.lowercase())) " " else it.value }
+            .replace(Regex("[♪♫]+"), " ")
+        if (cleaned == text) return text
+        return cleaned.replace(Regex("\\s+([.,!?])"), "$1").replace(Regex("\\s+"), " ").trim()
+    }
 
     /** True when [text] is nothing but a noise/silence hallucination (or empty punctuation). */
     fun isHallucination(text: String): Boolean {

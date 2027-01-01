@@ -68,6 +68,24 @@ class WhisperRequestTest {
         }
     }
 
+    /** What gets typed, "" for nothing. */
+    private fun typed(text: String): String =
+        WhisperRequest.withoutSoundLabels(text).let { if (WhisperRequest.isHallucination(it)) "" else it }
+
+    @Test fun neverTypesSoundsAsWords() {
+        for (t in listOf("(whistling)", "[Whistling]", "*whistling*", "Whistling.", "(whistles) (whistling)", "♪♪", "[Music playing]", "(wind blowing)")) {
+            assertEquals(t, "", typed(t))
+        }
+        assertEquals("I'll be there soon.", typed("(whistling) I'll be there soon."))
+        assertEquals("I'll be there soon.", typed("I'll be there soon (whistling)."))
+    }
+
+    @Test fun keepsWordsThatOnlyLookLikeSounds() {
+        for (t in listOf("He was whistling in the barn.", "Call (555) 123-4567.", "Bring the music book.", "Bring two (or three) loaves.", "2 * 3 * 4")) {
+            assertEquals(t, typed(t))
+        }
+    }
+
     @Test fun keepsRealSpeech() {
         for (t in listOf("Thank you.", "Okay.", "OK", "Bye.", "Yes", "Thank you for the ride.", "I'll be there soon.", "I'm a kid at heart.")) {
             assertFalse(t, WhisperRequest.isHallucination(t))

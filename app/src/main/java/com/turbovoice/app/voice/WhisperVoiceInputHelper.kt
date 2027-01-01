@@ -414,7 +414,7 @@ class WhisperVoiceInputHelper(
                     return@run
                 }
                 val answer = JSONObject(result.body)
-                val text = cleaned(WhisperRequest.spokenText(answer.optString("text"), segmentsOf(answer)))
+                val text = cleaned(WhisperRequest.withoutSoundLabels(WhisperRequest.spokenText(answer.optString("text"), segmentsOf(answer))))
                 Log.i(TAG, "transcription: ${text.length} chars")
                 if (text.isEmpty()) {
                     deliver { onError(DIDNT_CATCH) }

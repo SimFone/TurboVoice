@@ -81,6 +81,7 @@ Not tested on a phone yet.
 | What to try | Expected | Result |
 |---|---|---|
 | Microphone: switch between Noise filter and Plain, dictate with each | Both type what you said | |
+| Whistle while holding the key, with and without talking | Whistling is never typed as a word; what you said is | |
 | End a sentence right as you let go of the key | The last word is there | |
 | Hold the key and say nothing | "Didn't catch that", nothing typed | |
 
