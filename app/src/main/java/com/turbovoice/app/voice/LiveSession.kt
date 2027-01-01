@@ -52,6 +52,7 @@ class LiveSession(
     private var lastEventAt = 0L
     private var finalsSinceCommit = 0
     private var peak = 0.0
+    @Volatile private var loudest = 0 // since takeLevel() was last called
     private val startedAt = System.currentTimeMillis()
 
     /** Starts recording and connecting. False if the microphone couldn't start. */
@@ -98,6 +99,7 @@ class LiveSession(
                 if (n <= 0) continue
                 val chunk = buf.copyOf(n)
                 val level = LiveProtocol.rms(chunk, n)
+                loudest = maxOf(loudest, LiveProtocol.peak(chunk, n))
                 synchronized(lock) {
                     pcm.write(chunk)
                     if (level > peak) peak = level
@@ -170,6 +172,9 @@ class LiveSession(
             }
         }
     }
+
+    /** The loudest sound since the last call, 0 to 32767. */
+    fun takeLevel(): Int = loudest.also { loudest = 0 }
 
     /** Throws the session away (field lost focus, cancelled). */
     fun cancel() {

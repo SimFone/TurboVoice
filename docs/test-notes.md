@@ -75,3 +75,49 @@ Not tested on a phone yet.
 | Dictate one sentence with one bar of signal or less | The text arrives, or "Weak signal. Try again" within about 15 seconds | |
 | Dictate for 30 seconds on a good connection | The text arrives as before | |
 | After "Weak signal. Try again", dictate again on a good connection | Works; the first clip's text never turns up late | |
+
+## Microphone switch and recording fixes, merged from claude/deepinfra-voice (2027-01-01)
+
+| What to try | Expected | Result |
+|---|---|---|
+| Microphone: switch between Noise filter and Plain, dictate with each | Both type what you said | |
+| End a sentence right as you let go of the key | The last word is there | |
+| Hold the key and say nothing | "Didn't catch that", nothing typed | |
+
+## Status strip (2027-01-01)
+
+| What to try | Phones | Expected | Result |
+|---|---|---|---|
+| Hold the trigger key, be quiet, then talk | all | A light-gray strip over the whole notification bar; bars lie flat, then move | |
+| The same with "Draw over other apps" off | E4610 | The strip shows; if not, turn the permission on and try again | |
+| Let go | all | "Typing" with moving dots until the text arrives | |
+| Dictate with almost no signal | all | "Weak signal. Try again" in red for 2 seconds | |
+| Live engine, a long sentence | all | The newest words show in the strip | |
+
+## Update notification (2027-01-01)
+
+Needs a published release newer than the installed version.
+
+| What to try | Expected | Result |
+|---|---|---|
+| Install, open once, then leave the phone a day | "TurboVoice update ready"; the main screen has "Update to v…" at the top | |
+| Force the daily job: `adb shell cmd jobscheduler run -f com.turbovoice.app 1` (Android 7+) | The same, at once, if a check was due | |
+| Select the notification on Wi-Fi | The download starts by itself, then the Install screen opens | |
+| The same on mobile data | Shows the size and waits for Download | |
+| Back during the download, then open it again | Starts over and finishes | |
+| After updating | The notification and the Update button are gone; trigger key and voice key are kept | |
+| First open on Android 13+ | Asks once to allow notifications | |
+
+## Voice for other apps (2027-01-01)
+
+Test with accessibility off. Needs an app with its own voice button that uses Android's SpeechRecognizer.
+
+| What to try | Phones | Expected | Result |
+|---|---|---|---|
+| Open TurboVoice after installing, and again after a restart | all | Whether "Default speech service" shows ✓ or ✗ | |
+| The README's two adb commands | all | ✓ after opening TurboVoice again | |
+| Use the other app's voice button, talk, stop | all | The words arrive in that app about 2 seconds after you stop, plus sending | |
+| The same with TurboVoice not opened since a restart | XP3900 | Still hears you (not "no match") | |
+| Say nothing | all | The other app says nothing was heard, after about 7 seconds | |
+| Voice for other apps: Off | all | The other app says voice isn't working; hold-to-talk still works | |
+| Hold-to-talk with accessibility on | all | Exactly as before | |

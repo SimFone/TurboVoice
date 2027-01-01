@@ -13,6 +13,7 @@ object VoiceSettings {
     private const val PREFS = "turbovoice_voice"
     private const val KEY_ENGINE_LIVE = "voice_engine_live_v2"
     private const val KEY_PLAIN_MIC = "voice_plain_mic"
+    private const val KEY_OTHER_APPS = "serve_other_apps"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -54,6 +55,14 @@ object VoiceSettings {
 
     fun setUsesPlainMic(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_PLAIN_MIC, on).apply()
+    }
+
+    /** Whether other apps may use TurboVoice as the phone's speech service (SpeechService). On
+     *  by default, for any app (the owner's choice, 2027-01-01). */
+    fun servesOtherApps(context: Context): Boolean = prefs(context).getBoolean(KEY_OTHER_APPS, true)
+
+    fun setServesOtherApps(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_OTHER_APPS, on).apply()
     }
 
     /** Drops what the Groq version kept (the trusted number for SMS key texts). Harmless to run

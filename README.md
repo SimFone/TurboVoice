@@ -21,7 +21,7 @@ TurboVoice needs Android 5.1 or newer. "Used" means TurboVoice has run on that m
 
 | Phone | Android | Status | Suggested trigger key | What's different |
 |---|---|---|---|---|
-| [Kyocera E4610](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/kyocera-e4610.md) | 7 | Used | Mic | Steps above. Overlay permission is needed for the "Listening…" message |
+| [Kyocera E4610](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/kyocera-e4610.md) | 7 | Used | Mic | Steps above. Overlay permission may be needed for the "Listening" strip |
 | [Kyocera E4810](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/kyocera-e4810.md) | 9 | Used | Mic | Steps above; skip step 4 |
 | [Kyocera E4811](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/kyocera-e4811.md) | 10 | Being tested | Mic | Accessibility can't be turned on in Settings: [use a computer](#turn-on-accessibility-from-a-computer) |
 | [Sonim XP3 (XP3800)](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/sonim-xp3800.md) | 8.1 | Being tested | PTT | No Mic key |
@@ -37,7 +37,7 @@ TurboVoice needs Android 5.1 or newer. "Used" means TurboVoice has run on that m
 
 ⚠ The LG Exalt, LG Classic and Kyocera S2720 reportedly only install apps whose package name starts with certain prefixes, such as `com.android.cts`. TurboVoice's is `com.turbovoice.app`, so they should refuse it. This comes from forum posts and hasn't been tried.
 
-The "Draw over other apps" permission (step 4) only matters on Android 7 and 6, where it shows the "Listening…" message. Android 8 and newer don't need it, and Android 5 grants it at install.
+The "Draw over other apps" permission (step 4) only matters on Android 7 and 6, where the "Listening" strip over the notification bar may need it. Android 8 and newer don't need it, and Android 5 grants it at install.
 
 ### Android 13 and newer
 
@@ -105,7 +105,7 @@ Warning: the setup link and QR code only scramble the key so it doesn’t show a
   out, so it doesn't type phrases you never said. Real short replies such as "Thank you." are
   typed. Only the silence before you start speaking is cut, and recording goes on a quarter second after you let go, so the end is never cut off.
 - **Live (test)**: your voice streams to DeepInfra's live speech model while you hold the key,
-  the words so far show at the top of the screen, and the text is pasted when you let go.
+  the words so far show in the strip over the notification bar, and the text is pasted when you let go.
   English only; if it fails, the recording goes to Whisper.
 
 **Weak connection.** If the text hasn't arrived about 15 seconds after you let go (a little longer for long recordings), it stops waiting and says "Weak signal. Try again".
@@ -144,9 +144,26 @@ The MDM is just another way in: its values count when they change. A key changed
 
 The old Groq key file (Internal storage/Turbo Key/groq_api_key.txt) and the TURBOVOICE_SETUP: texts no longer do anything. The file can be deleted.
 
+## Voice for other apps
+
+TurboVoice is also a speech-to-text service that other apps can use. An app with its own voice button can listen through TurboVoice and get the words back. This doesn't need accessibility or a trigger key, only the microphone permission and a voice key. Hold-to-talk works the same as always, whether or not you use this.
+
+- It works only in apps that have a voice button of their own and listen inside their own screen. An app that opens a separate "speak now" window instead won't find TurboVoice.
+- Any app that is allowed to use the microphone can use it, and it uses your voice key's credit. **Voice for other apps** on the main screen turns it off.
+- The recording ends by itself about 2 seconds after you stop talking, or after a minute at most.
+
+Apps use the phone's default speech service. If the phone has none, Android picks one by itself. If the main screen shows "✗ Default speech service", it can be set from a computer. First see what it is now, in case you want to put it back:
+```bash
+adb shell settings get secure voice_recognition_service
+```
+Then:
+```bash
+adb shell settings put secure voice_recognition_service com.turbovoice.app/com.turbovoice.app.SpeechService
+```
+
 ## In-app updates
 
-TurboVoice updates itself from this repo's GitHub Releases, the same way FlipLaunch does. Each time you open the TurboVoice app, it checks about once a week and asks whether to install a newer version. The "Check for Updates" button at the bottom of the main screen checks right away. Wi-Fi is preferred for the download. The first time you install an update, Android asks you to allow "Install unknown apps" for TurboVoice.
+TurboVoice updates itself from this repo's GitHub Releases, the same way FlipLaunch does. It checks about once a week by itself. When there is a newer version, a notification says "TurboVoice update ready", and comes back once a week until you update. Select it, or the **Update** button at the top of the main screen. On Wi-Fi the download starts right away; on mobile data it shows the size and asks first. Then choose Install. The "Check for Updates" button at the bottom of the main screen checks right away. The first time you install an update, Android asks you to allow "Install unknown apps" for TurboVoice.
 
 ## Publishing a release
 
@@ -180,7 +197,7 @@ keyPassword=...
    gradle :app:assembleRelease
    # -> app/build/outputs/apk/release/app-release.apk
    ```
-3. On GitHub, go to **Releases -> Draft a new release**. Create the tag `v<versionName>` (e.g. `v1.1`), attach `app-release.apk`, and click **Publish release**. Don't mark it as a draft or pre-release, because `releases/latest` skips those. The app compares that tag with its own `versionName`.
+3. On GitHub, go to **Releases -> Draft a new release**. Create the tag `v<versionName>` (e.g. `v1.1`), attach `app-release.apk`, and click **Publish release**. Don't mark it as a draft or pre-release, because `releases/latest` skips those. The app compares that tag with its own `versionName`, so if the two don't match, phones keep being told about an update they already have.
 
 The repo has to stay public: the app reads releases without logging in.
 

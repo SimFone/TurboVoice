@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tells Android which screen sets up TurboVoice as a speech-to-text service. -->
+<recognition-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.turbovoice.app.MainActivity" />

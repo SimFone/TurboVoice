@@ -62,6 +62,14 @@ object LiveProtocol {
         return Math.sqrt(sum / n)
     }
 
+    /** The loudest sample of a little-endian PCM16 chunk, 0 to 32767. */
+    fun peak(bytes: ByteArray, length: Int): Int {
+        val buf = ByteBuffer.wrap(bytes, 0, length / 2 * 2).order(ByteOrder.LITTLE_ENDIAN)
+        var top = 0
+        repeat(length / 2) { top = maxOf(top, Math.abs(buf.short.toInt())) }
+        return top.coerceAtMost(32767)
+    }
+
     /** A 44-byte WAV header for [dataBytes] of mono PCM16 at [rate], so the recorded audio can
      *  go to Whisper when the live engine fails. */
     fun wavHeader(dataBytes: Int, rate: Int = SAMPLE_RATE): ByteArray {

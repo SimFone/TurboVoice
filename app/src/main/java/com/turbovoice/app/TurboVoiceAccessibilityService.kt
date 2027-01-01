@@ -16,15 +16,15 @@ import android.os.Vibrator
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
-import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.TextView
 import android.widget.Toast
 import com.turbovoice.app.voice.KeyShare
+import com.turbovoice.app.voice.LiveProtocol
 import com.turbovoice.app.voice.ManagedConfig
 import com.turbovoice.app.voice.VoiceSettings
+import com.turbovoice.app.voice.WEAK_SIGNAL
 import com.turbovoice.app.voice.WhisperVoiceInputHelper
 
 /** System-wide voice-to-text: hold a hardware key from inside any app,
@@ -86,8 +86,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         setupOkDown = false
     }
     private var windowManager: WindowManager? = null
-    private var statusOverlay: View? = null
-    private var overlayAutoHides = false
+    private var statusOverlay: StatusStrip? = null
     private var vibrator: Vibrator? = null
 
     // Set when the lead-in space (see startRecording) was actually pasted,
@@ -118,6 +117,8 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         ManagedConfig.unregister(this, mdmReceiver)
         mdmReceiver = ManagedConfig.register(this)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        UpdateJob.schedule(this)
+        UpdateNotice.clearIfDone(this)
         vibrator = getSystemService(VIBRATOR_SERVICE) as? Vibrator
 
         // Set programmatically as well as via the XML config — belt and
@@ -261,7 +262,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         // pasted only on release, when they're final.
         isRecording = voiceHelper?.startRecording { words ->
             if (isRecording && words.isNotBlank()) {
-                showStatusOverlay("Listening… " + com.turbovoice.app.voice.LiveProtocol.tail(words))
+                showStatusOverlay(LiveProtocol.tail(words), mode = StatusStrip.Mode.LISTENING)
             }
         } ?: false
         if (isRecording) {
@@ -276,7 +277,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
             // ACTION_SET_TEXT) is used so this lands at the cursor without
             // needing to read/reconstruct whatever's already in the field.
             pastedLeadingSpace = insertAtCursor(focused, " ")
-            showStatusOverlay("Listening…")
+            showStatusOverlay("Listening", mode = StatusStrip.Mode.LISTENING)
         } else {
             showStatusOverlay("Couldn't start recording", autoHideMs = 1200)
         }
@@ -284,7 +285,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
 
     private fun stopRecordingAndInsert() {
         isRecording = false
-        showStatusOverlay("Transcribing…")
+        showStatusOverlay("Typing", mode = StatusStrip.Mode.WORKING)
         voiceHelper?.stopRecordingAndTranscribe(
             onResult = { text ->
                 removeStatusOverlay()
@@ -294,7 +295,11 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
                 Log.w(TAG, "voice error: $msg")
                 if (pastedLeadingSpace) removeLeadingSpace()
                 pastedLeadingSpace = false
-                showStatusOverlay(msg, autoHideMs = 2000)
+                showStatusOverlay(
+                    msg,
+                    autoHideMs = 2000,
+                    mode = if (msg == WEAK_SIGNAL) StatusStrip.Mode.WARNING else StatusStrip.Mode.NOTE,
+                )
             }
         )
     }
@@ -435,77 +440,60 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         node.recycle()
     }
 
-    /** A small, non-interactive overlay label — not a tap target, this
-     *  phone has no touchscreen to tap it with anyway, just a "here's
-     *  what's happening" indicator since there's otherwise no feedback
-     *  at all that a press registered. FLAG_NOT_TOUCHABLE means it can
-     *  never intercept input even if a future device this runs on does
-     *  have a touchscreen.
+    /** The strip over the notification bar: what's happening, since there's otherwise no
+     *  feedback that a press registered. FLAG_NOT_TOUCHABLE means it can never intercept input.
      *
-     *  TYPE_ACCESSIBILITY_OVERLAY on API 26+: an AccessibilityService is
-     *  allowed to add this window type on its own authority, without the
-     *  SYSTEM_ALERT_WINDOW "draw over other apps" permission.
-     *
-     *  Below API 26, TYPE_ACCESSIBILITY_OVERLAY doesn't exist, so this
-     *  falls back to the older TYPE_PHONE, which *does* need
-     *  SYSTEM_ALERT_WINDOW. An earlier attempt at that fallback threw
-     *  BadTokenException ("permission denied for window type 2002") on a
-     *  real device — not because the fallback approach is wrong, but
-     *  because it never checked canDrawOverlays() first, so it was firing
-     *  before the user had actually granted the permission from
-     *  MainActivity's "Open Overlay Permission Settings" button. Checking
-     *  first and skipping (rather than crashing/logging noise) when it's
-     *  not yet granted avoids repeating that. */
-    private fun showStatusOverlay(message: String, autoHideMs: Long? = null) {
-        // Live words update many times a second: change the text in place instead of
-        // rebuilding the window (only for a message that stays up).
-        val current = statusOverlay
-        if (autoHideMs == null && !overlayAutoHides && current is TextView) {
-            current.text = message
-            return
-        }
-        removeStatusOverlay()
-        val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        } else if (OverlayPermission.isGranted(this)) {
+     *  TYPE_ACCESSIBILITY_OVERLAY needs no "draw over other apps" permission, and is tried first.
+     *  The E4610 (Android 7) has refused windows from this service before, so below Android 8
+     *  there's a fallback that needs the permission: TYPE_SYSTEM_ERROR, because TYPE_PHONE is
+     *  drawn underneath the notification bar. Voice input works with or without the strip. */
+    private fun showStatusOverlay(
+        message: String,
+        autoHideMs: Long? = null,
+        mode: StatusStrip.Mode = StatusStrip.Mode.NOTE,
+    ) {
+        // Live words update many times a second: change the strip in place instead of
+        // rebuilding the window.
+        val strip = statusOverlay ?: addStrip() ?: return
+        strip.show(mode, message)
+        handler.removeCallbacks(hideOverlay)
+        if (autoHideMs != null) handler.postDelayed(hideOverlay, autoHideMs)
+    }
+
+    private val hideOverlay = Runnable { removeStatusOverlay() }
+
+    private fun addStrip(): StatusStrip? {
+        val types = mutableListOf(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && OverlayPermission.isGranted(this)) {
             @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        } else {
-            Log.i(TAG, "pre-API26 device without overlay permission — skipping status overlay")
-            return
+            types += WindowManager.LayoutParams.TYPE_SYSTEM_ERROR
         }
-        try {
-            val tv = TextView(this).apply {
-                text = message
-                setBackgroundColor(0xCC000000.toInt())
-                setTextColor(0xFFFFFFFF.toInt())
-                setPadding(28, 14, 28, 14)
-                textSize = 14f
-            }
+        for (type in types) {
+            val strip = StatusStrip(this) { voiceHelper?.level() ?: 0 }
             val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                windowType,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                PixelFormat.TRANSLUCENT
+                WindowManager.LayoutParams.MATCH_PARENT,
+                strip.stripHeight,
+                type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.OPAQUE
             )
-            params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            params.y = 60
-            windowManager?.addView(tv, params)
-            statusOverlay = tv
-            overlayAutoHides = autoHideMs != null
-            if (autoHideMs != null) {
-                handler.postDelayed({ if (statusOverlay === tv) removeStatusOverlay() }, autoHideMs)
+            params.gravity = Gravity.TOP
+            try {
+                windowManager?.addView(strip, params) ?: return null
+                statusOverlay = strip
+                return strip
+            } catch (e: Exception) {
+                Log.w(TAG, "couldn't show the status strip as window type $type", e)
             }
-        } catch (e: Exception) {
-            // Voice input still works either way — this is purely a
-            // "what's happening" indicator, not load-bearing for the
-            // actual feature.
-            Log.w(TAG, "couldn't show status overlay", e)
         }
+        return null
     }
 
     private fun removeStatusOverlay() {
+        handler.removeCallbacks(hideOverlay)
         statusOverlay?.let {
             try {
                 windowManager?.removeView(it)
@@ -526,6 +514,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         ManagedConfig.unregister(this, mdmReceiver)
         mdmReceiver = null
+        removeStatusOverlay()
         super.onDestroy()
     }
 

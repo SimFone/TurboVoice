@@ -26,3 +26,15 @@ _Avoid_: Device profile, spec sheet
 **Flagged phone**:
 A phone with a profile that TurboVoice isn't expected to install on.
 _Avoid_: Unsupported phone
+
+**Hold-to-talk**:
+Dictating by holding the trigger key in any app. Needs accessibility.
+_Avoid_: Push-to-talk, PTT (that's a key)
+
+**Voice for other apps**:
+TurboVoice acting as the phone's speech service, so an app's own voice button uses it. Doesn't need accessibility.
+_Avoid_: Recognizer, voice input
+
+**Status strip**:
+The light-gray bar over the notification bar that says what voice typing is doing.
+_Avoid_: Overlay, bubble, indicator

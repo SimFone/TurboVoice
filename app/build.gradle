@@ -22,8 +22,8 @@ android {
         // Android 5.1, for the Sonim XP5700.
         minSdk 22
         targetSdk 33
-        versionCode 1
-        versionName "1.0"
+        versionCode 4
+        versionName "1.1"
     }
 
     signingConfigs {

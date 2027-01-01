@@ -73,4 +73,17 @@
     <string name="voice_engine_whisper">Voice engine: Whisper</string>
     <string name="mic_noise_filter">Microphone: Noise filter</string>
     <string name="mic_plain">Microphone: Plain</string>
+    <string name="other_apps_on">Voice for other apps: On</string>
+    <string name="other_apps_off">Voice for other apps: Off</string>
+
+    <!-- Update notification and screen (UpdateNotice.kt, UpdateActivity.kt) -->
+    <string name="update_channel">Updates</string>
+    <string name="update_notice_title">TurboVoice update ready</string>
+    <string name="update_notice_text">Select to update to v%1$s</string>
+    <string name="update_to">Update to v%1$s</string>
+    <string name="update_ask_mobile_data">You are on mobile data. The download is %1$s MB.</string>
+    <string name="update_download">Download</string>
+    <string name="update_try_again">Try again</string>
+    <string name="update_ready">Downloaded. Choose Install on the next screen.</string>
+    <string name="update_install_failed">This phone wouldn\'t open the installer</string>
 </resources>

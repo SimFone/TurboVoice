@@ -46,7 +46,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "TurboVoiceHelper"
-private const val WEAK_SIGNAL = "Weak signal. Try again"
+// Messages for onError that the callers also tell apart.
+internal const val WEAK_SIGNAL = "Weak signal. Try again"
+internal const val NO_INTERNET = "No internet"
+internal const val DIDNT_CATCH = "Didn't catch that"
+internal const val TOO_SHORT = "Recording too short"
 
 /* Where the audio goes (the built-in service, or the server address an MDM set) comes from
  * VoiceServer: the built-in endpoint takes the multipart field `audio` with the model in the
@@ -57,7 +61,12 @@ private const val WEAK_SIGNAL = "Weak signal. Try again"
  * Whisper API and get text back. Whisper outputs proper punctuation and capitalization on its
  * own, so no extra post-processing is needed for that.
  */
-class WhisperVoiceInputHelper(private val context: Context) {
+class WhisperVoiceInputHelper(
+    private val context: Context,
+    /** For callers waiting on every request (SpeechService): a too-short recording is always
+     *  reported, even while an earlier clip is still being sent. */
+    private val alwaysAnswers: Boolean = false,
+) {
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -78,6 +87,18 @@ class WhisperVoiceInputHelper(private val context: Context) {
 
     val isRecording: Boolean get() = recorder != null || live != null
 
+    /** The language to listen for when another app names one ("en"); null = the phone's. */
+    var language: String? = null
+
+    private fun spokenLanguage(): String = language ?: Locale.getDefault().language
+
+    /** The loudest sound since the last call, 0 to 32767; 0 when not recording. */
+    fun level(): Int = live?.takeLevel() ?: try {
+        recorder?.maxAmplitude ?: 0
+    } catch (e: RuntimeException) {
+        0
+    }
+
     /** Clips being turned into text. */
     private val uploads = AtomicInteger(0)
 
@@ -85,7 +106,7 @@ class WhisperVoiceInputHelper(private val context: Context) {
      *  English (the live model is English-only) and no other server is set by the MDM. */
     private fun usesLive(setup: VoiceSetup): Boolean =
         VoiceSettings.usesLive(context) && setup.key.isNotBlank() &&
-            Locale.getDefault().language == "en" && VoiceServer.base(setup).isEmpty()
+            spokenLanguage() == "en" && VoiceServer.base(setup).isEmpty()
 
     /** The microphones to try, the chosen one first (VoiceSettings.micSource). */
     private fun micSources(): List<Int> {
@@ -258,7 +279,7 @@ class WhisperVoiceInputHelper(private val context: Context) {
             mr.release()
             file.delete()
             // An earlier clip is still being typed: keep its "Transcribing…" rather than covering it.
-            if (uploads.get() == 0) onError("Recording too short")
+            if (alwaysAnswers || uploads.get() == 0) onError(TOO_SHORT)
             return
         }
         mr.release()
@@ -292,7 +313,7 @@ class WhisperVoiceInputHelper(private val context: Context) {
                 }
                 LiveSession.Outcome.Silent -> {
                     uploads.decrementAndGet()
-                    deliver { onError("Didn't catch that") }
+                    deliver { onError(DIDNT_CATCH) }
                 }
                 is LiveSession.Outcome.Failed -> {
                     Log.w(TAG, "live engine failed (${outcome.reason}); sending the clip to Whisper")
@@ -345,7 +366,7 @@ class WhisperVoiceInputHelper(private val context: Context) {
         val setup = VoiceSettings.current(context)
         val apiKey = setup.key
         val target = VoiceServer.transcription(setup)
-        val phoneLanguage = Locale.getDefault().language
+        val phoneLanguage = spokenLanguage()
         run {
             // Try trimming silence off both ends before upload — smaller
             // file, faster round-trip. Falls back to the original
@@ -359,7 +380,7 @@ class WhisperVoiceInputHelper(private val context: Context) {
                 file.delete()
                 trimmedFile.delete()
                 uploads.decrementAndGet()
-                deliver { onError("Didn't catch that") }
+                deliver { onError(DIDNT_CATCH) }
                 return@run
             }
             val uploadFile = if (trimmed == AudioTrimmer.Result.TRIMMED) {
@@ -396,7 +417,7 @@ class WhisperVoiceInputHelper(private val context: Context) {
                 val text = cleaned(WhisperRequest.spokenText(answer.optString("text"), segmentsOf(answer)))
                 Log.i(TAG, "transcription: ${text.length} chars")
                 if (text.isEmpty()) {
-                    deliver { onError("Didn't catch that") }
+                    deliver { onError(DIDNT_CATCH) }
                     return@run
                 }
                 deliver { onResult(text) }
@@ -405,7 +426,7 @@ class WhisperVoiceInputHelper(private val context: Context) {
                 deliver { onError(WEAK_SIGNAL) }
             } catch (e: IOException) {
                 Log.e(TAG, "network error", e)
-                deliver { onError("No internet") }
+                deliver { onError(NO_INTERNET) }
             } catch (e: Exception) {
                 Log.e(TAG, "transcription error", e)
                 deliver { onError("Voice error") }

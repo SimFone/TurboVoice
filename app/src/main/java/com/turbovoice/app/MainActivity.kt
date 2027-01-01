@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -21,7 +22,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
 
-    /** Runs the update check/download off the main thread (see [maybeCheckForUpdate]). */
+    /** Runs the update check off the main thread (see [maybeCheckForUpdate]). */
     private val updateLoader = BackgroundLoader()
 
     /** Set when the user is sent to turn the service on, to offer help if it's still off. */
@@ -30,6 +31,10 @@ class MainActivity : AppCompatActivity() {
     private val requestMicPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { refreshStatus() }
+
+    private val requestNotifications = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +78,13 @@ class MainActivity : AppCompatActivity() {
             VoiceSettings.setUsesPlainMic(this, !VoiceSettings.usesPlainMic(this))
             refreshStatus()
         }
+        findViewById<Button>(R.id.otherAppsButton).setOnClickListener {
+            VoiceSettings.setServesOtherApps(this, !VoiceSettings.servesOtherApps(this))
+            refreshStatus()
+        }
+        findViewById<Button>(R.id.updateNowButton).setOnClickListener {
+            startActivity(Intent(this, UpdateActivity::class.java))
+        }
         findViewById<Button>(R.id.setTriggerKeyButton).setOnClickListener {
             startActivity(Intent(this, KeyCaptureActivity::class.java))
         }
@@ -92,7 +104,9 @@ class MainActivity : AppCompatActivity() {
         // Another Turbo app or the MDM may have a newer voice setup.
         KeyShare.syncAsync(this) { changed -> if (changed && !isFinishing) refreshStatus() }
         // One prompt at a time: the update check waits for the next visit.
-        if (!maybeShowAccessibilityHelp()) maybeCheckForUpdate()
+        if (!maybeShowAccessibilityHelp() && !maybeAskForNotifications()) maybeCheckForUpdate()
+        UpdateJob.schedule(this)
+        UpdateNotice.clearIfDone(this)
     }
 
     /** Back from Accessibility settings with the service still off: on some phones the switch
@@ -131,6 +145,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.micSourceButton).setText(
             if (VoiceSettings.usesPlainMic(this)) R.string.mic_plain else R.string.mic_noise_filter
         )
+        findViewById<Button>(R.id.otherAppsButton).setText(
+            if (VoiceSettings.servesOtherApps(this)) R.string.other_apps_on else R.string.other_apps_off
+        )
+        val update = ProvisioningSettings.getAvailableUpdate(this)
+        findViewById<Button>(R.id.updateNowButton).apply {
+            visibility = if (update != null) View.VISIBLE else View.GONE
+            if (update != null) text = getString(R.string.update_to, update.versionName)
+        }
         findViewById<Button>(R.id.voiceKeyButton).text = getString(
             R.string.voice_key_button,
             getString(if (apiKeySet) R.string.voice_key_set else R.string.voice_key_not_set),
@@ -143,6 +165,11 @@ class MainActivity : AppCompatActivity() {
             append(if (accessibilityOn) "✓" else "✗").append(" Accessibility service enabled\n")
             append(if (overlayOn) "✓" else "✗").append(" Overlay permission granted (for the \"Listening…\" indicator — not required for voice input itself to work)\n")
             append(if (apiKeySet) "✓" else "✗").append(" Voice typing key set (Voice typing key, below)\n")
+            if (VoiceSettings.servesOtherApps(this@MainActivity)) {
+                SpeechService.isDefault(this@MainActivity)?.let {
+                    append(if (it) "✓" else "✗").append(" Default speech service, for other apps' voice buttons (optional)\n")
+                }
+            }
             append("Trigger key: ").append(triggerDescription).append("\n")
             append("Installed version: ").append(UpdateChecker.installedVersion(this@MainActivity)).append("\n\n")
             append("How to use: tap into any text field in any app, then hold the trigger key, speak, and release. The transcribed text is pasted in at the cursor position. Outside a text field, the trigger key does its normal job.")
@@ -157,37 +184,30 @@ class MainActivity : AppCompatActivity() {
      * user whether to install it. The Check for Updates button checks on demand.
      */
     private fun maybeCheckForUpdate() {
-        val now = System.currentTimeMillis()
-        val last = ProvisioningSettings.getLastUpdateCheckAt(this)
-        // A last-check time in the future means the clock was turned back; check anyway.
-        if (now - last in 0 until UpdateChecker.CHECK_INTERVAL_MS) return
-        // Recorded up front so resumes while the check is in flight don't start another.
-        ProvisioningSettings.setLastUpdateCheckAt(this, now)
+        if (!UpdateChecker.isCheckDue(this)) return
         updateLoader.load(
-            produce = {
-                try {
-                    Result.success(UpdateChecker.fetchLatest(this))
-                } catch (e: Exception) {
-                    Result.failure(e)
-                }
-            },
-            consume = { result ->
-                result.onFailure {
-                    // Offline or rate-limited: try again in a day rather than a week.
-                    ProvisioningSettings.setLastUpdateCheckAt(
-                        this,
-                        now - UpdateChecker.CHECK_INTERVAL_MS + UpdateChecker.RETRY_AFTER_FAILURE_MS,
-                    )
-                }
-                val release = result.getOrNull() ?: return@load
-                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                    showUpdatePrompt(release, updateLoader)
-                } else {
-                    // This screen was left mid-check; ask on the next resume instead.
-                    ProvisioningSettings.setLastUpdateCheckAt(this, 0L)
+            // A failed check is dropped by BackgroundLoader and tried again in a day.
+            produce = { UpdateChecker.check(this) },
+            consume = { release ->
+                refreshStatus()
+                // If this screen was left mid-check, the Update button and the notification do it.
+                if (release != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    showUpdatePrompt(release)
                 }
             },
         )
+    }
+
+    /** Android 13 and newer: asks once to show notifications, for the update notice. Returns
+     *  true if it asked. */
+    private fun maybeAskForNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        if (ProvisioningSettings.wasAskedForNotifications(this)) return false
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return false
+        ProvisioningSettings.setAskedForNotifications(this)
+        requestNotifications.launch(permission)
+        return true
     }
 
     /** Manual counterpart to the weekly automatic check ([maybeCheckForUpdate]). */
@@ -196,19 +216,20 @@ class MainActivity : AppCompatActivity() {
         updateLoader.load(
             produce = {
                 try {
-                    Result.success(UpdateChecker.fetchLatest(this))
+                    Result.success(UpdateChecker.check(this))
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
             },
             consume = { result ->
+                refreshStatus()
                 val release = result.getOrNull()
                 when {
                     result.isFailure ->
                         Toast.makeText(this, R.string.update_check_failed, Toast.LENGTH_LONG).show()
                     release == null ->
                         Toast.makeText(this, R.string.update_up_to_date, Toast.LENGTH_SHORT).show()
-                    else -> showUpdatePrompt(release, updateLoader)
+                    else -> showUpdatePrompt(release)
                 }
             },
         )

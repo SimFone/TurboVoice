@@ -11,6 +11,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A newer published release, as read from the GitHub Releases API. */
 data class UpdateRelease(
@@ -32,13 +33,33 @@ object UpdateChecker {
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/SimFone/TurboVoice/releases/latest"
 
-    /** How often the main screen checks on its own (see MainActivity.maybeCheckForUpdate). */
+    /** How often it checks on its own (MainActivity.maybeCheckForUpdate and UpdateJob). */
     const val CHECK_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
 
     /** After a failed automatic check (offline, rate-limited...), retry about a day later. */
     const val RETRY_AFTER_FAILURE_MS = 24L * 60 * 60 * 1000
 
     private const val TIMEOUT_MS = 15_000
+
+    fun isCheckDue(context: Context): Boolean {
+        // A last-check time in the future means the clock was turned back; check anyway.
+        val since = System.currentTimeMillis() - ProvisioningSettings.getLastUpdateCheckAt(context)
+        return since !in 0 until CHECK_INTERVAL_MS
+    }
+
+    /** [fetchLatest], remembering what it found for the Update button and the notification. A
+     *  failed check is due again in a day rather than a week. */
+    fun check(context: Context): UpdateRelease? {
+        val now = System.currentTimeMillis()
+        // Recorded up front so another check doesn't start while this one is under way.
+        ProvisioningSettings.setLastUpdateCheckAt(context, now)
+        try {
+            return fetchLatest(context).also { ProvisioningSettings.setAvailableUpdate(context, it) }
+        } catch (e: Exception) {
+            ProvisioningSettings.setLastUpdateCheckAt(context, now - CHECK_INTERVAL_MS + RETRY_AFTER_FAILURE_MS)
+            throw e
+        }
+    }
 
     /**
      * The latest release if it's newer than the installed version and has an
@@ -95,10 +116,19 @@ object UpdateChecker {
             .takeWhile { it.isNotEmpty() }
             .map { it.toInt() }
 
-    /** Downloads [release]'s APK, replacing any earlier download, and returns the file. */
-    fun download(context: Context, release: UpdateRelease): File {
-        val file = File(File(updateCacheDir(context), "updates"), "update.apk")
-        file.parentFile?.mkdirs()
+    /** Downloads [release]'s APK, replacing any earlier download, and returns the file. Stops
+     *  with an exception once [cancelled] is set. [onProgress] gets 0 to 100, off the main thread. */
+    fun download(
+        context: Context,
+        release: UpdateRelease,
+        cancelled: AtomicBoolean,
+        onProgress: (Int) -> Unit,
+    ): File {
+        val dir = File(updateCacheDir(context), "updates")
+        dir.mkdirs()
+        dir.listFiles()?.forEach { it.delete() }
+        // Its own name each time, so a download being cancelled can't write into the next one.
+        val file = File(dir, "update-${System.currentTimeMillis()}.apk")
         // github.com download links redirect (https -> https) to a CDN host,
         // which HttpURLConnection follows on its own.
         val conn = open(release.apkUrl)
@@ -106,7 +136,29 @@ object UpdateChecker {
             if (conn.responseCode != HttpURLConnection.HTTP_OK) {
                 throw java.io.IOException("HTTP ${conn.responseCode}")
             }
-            conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+            val expected = if (release.apkSizeBytes > 0) release.apkSizeBytes else conn.contentLength.toLong()
+            var done = 0L
+            var shown = -1
+            conn.inputStream.use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        if (cancelled.get()) throw java.io.IOException("cancelled")
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        output.write(buffer, 0, n)
+                        done += n
+                        if (expected > 0) {
+                            val percent = (done * 100 / expected).toInt().coerceAtMost(100)
+                            if (percent != shown) {
+                                shown = percent
+                                onProgress(percent)
+                            }
+                        }
+                    }
+                }
+            }
+            if (expected > 0 && done != expected) throw java.io.IOException("got $done of $expected bytes")
         } catch (e: Exception) {
             file.delete()
             throw e
