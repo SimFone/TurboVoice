@@ -20,6 +20,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Call
@@ -35,10 +36,12 @@ import okhttp3.Response
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "TurboVoiceHelper"
+private const val WEAK_SIGNAL = "Weak signal. Try again"
 
 /* Where the audio goes (the built-in service, or the server address an MDM set) comes from
  * VoiceServer: the built-in endpoint takes the multipart field `audio` with the model in the
@@ -203,8 +206,27 @@ class WhisperVoiceInputHelper(private val context: Context) {
         }
 
         val myGeneration = generation
+        // Give up on a poor connection rather than wait for ever. The timer runs here, apart from
+        // the upload, because a stuck address lookup can't be interrupted.
+        val timeoutMs = WhisperRequest.timeoutMs(file.length())
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        var answered = false // main thread only
+        val giveUp = Runnable {
+            if (!answered && myGeneration == generation) {
+                answered = true
+                Log.w(TAG, "gave up after $timeoutMs ms")
+                onError(WEAK_SIGNAL)
+            }
+        }
+        mainHandler.postDelayed(giveUp, timeoutMs)
         fun deliver(block: () -> Unit) {
-            mainHandler.post { if (myGeneration == generation) block() }
+            mainHandler.post {
+                mainHandler.removeCallbacks(giveUp)
+                if (!answered && myGeneration == generation) {
+                    answered = true
+                    block()
+                }
+            }
         }
 
         val phoneLanguage = Locale.getDefault().language
@@ -226,12 +248,12 @@ class WhisperVoiceInputHelper(private val context: Context) {
 
             try {
                 val started = System.currentTimeMillis()
-                var result = upload(uploadFile, target, apiKey, WhisperRequest.formFields(phoneLanguage))
+                var result = upload(uploadFile, target, apiKey, WhisperRequest.formFields(phoneLanguage), deadline)
                 if (result.code == 400 || result.code == 422) {
                     // The service refused the tuning fields: send the clip as before, so voice
                     // typing never breaks because of them.
                     Log.w(TAG, "voice service refused the extra fields (${result.code}); retrying without them")
-                    result = upload(uploadFile, target, apiKey, emptyList())
+                    result = upload(uploadFile, target, apiKey, emptyList(), deadline)
                 }
                 Log.i(TAG, "voice service answered ${result.code} in ${System.currentTimeMillis() - started} ms (${uploadFile.length()} bytes)")
                 if (result.code !in 200..299) {
@@ -253,6 +275,9 @@ class WhisperVoiceInputHelper(private val context: Context) {
                     return@Thread
                 }
                 deliver { onResult(text) }
+            } catch (e: InterruptedIOException) { // a timeout: connected, but too slow
+                Log.w(TAG, "timed out", e)
+                deliver { onError(WEAK_SIGNAL) }
             } catch (e: IOException) {
                 Log.e(TAG, "network error", e)
                 deliver { onError("No internet") }
@@ -286,7 +311,13 @@ class WhisperVoiceInputHelper(private val context: Context) {
     /** One POST of [file] to [target] with the extra form [fields]. The key is never logged.
      *  An OpenAI-style server (set by the MDM) calls the prompt field `prompt`, not
      *  `initial_prompt`; it's renamed here. */
-    private fun upload(file: File, target: VoiceServer.Transcription, apiKey: String, fields: List<Pair<String, String>>): Answer {
+    private fun upload(
+        file: File,
+        target: VoiceServer.Transcription,
+        apiKey: String,
+        fields: List<Pair<String, String>>,
+        deadline: Long,
+    ): Answer {
         val builder = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart(target.audioField, file.name, file.asRequestBody("audio/m4a".toMediaTypeOrNull()))
@@ -301,7 +332,8 @@ class WhisperVoiceInputHelper(private val context: Context) {
             .post(builder.build())
             .build()
         val timing = Timing()
-        client.newBuilder().eventListener(timing).build().newCall(request).execute().use { response ->
+        val msLeft = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+        client.newBuilder().eventListener(timing).callTimeout(msLeft, TimeUnit.MILLISECONDS).build().newCall(request).execute().use { response ->
             val body = response.body?.string() ?: ""
             // DeepInfra's own endpoint reports how long the model ran; the rest is queue and network.
             val runtime = try {

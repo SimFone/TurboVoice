@@ -51,6 +51,11 @@ object WhisperRequest {
         return fields
     }
 
+    /** How long to wait for the text before giving up on a weak connection: 15 seconds, plus
+     *  half the clip's length for sending a longer one, 45 at most. Clips are recorded at
+     *  64 kbps, so 8 bytes are one millisecond. */
+    fun timeoutMs(clipBytes: Long): Long = (15_000L + clipBytes / 8 / 2).coerceAtMost(45_000L)
+
     /** True when [text] reads the whole English prompt sentence back, as Whisper sometimes does
      *  on near-silence: every word of the result is from the prompt and all of its words are
      *  there. Real replies made of some of its words ("Yes, see you") are kept. */

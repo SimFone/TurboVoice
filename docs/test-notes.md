@@ -65,3 +65,13 @@ Not tested on a phone yet. Phones on hand: E4610, E4810, E4811, XP3800, XP3900 (
 | The README's accessibility command | E4811 | "✓ Accessibility service enabled" | |
 | Scan a QR setup code (older QR library now) | all | Reads it as before | |
 | Install and dictate | XP5700, if one turns up | Installs; note any "No internet" on a good connection | |
+
+## Giving up on a weak connection (2027-01-01)
+
+Not tested on a phone yet.
+
+| What to try | Expected | Result |
+|---|---|---|
+| Dictate one sentence with one bar of signal or less | The text arrives, or "Weak signal. Try again" within about 15 seconds | |
+| Dictate for 30 seconds on a good connection | The text arrives as before | |
+| After "Weak signal. Try again", dictate again on a good connection | Works; the first clip's text never turns up late | |

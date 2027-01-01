@@ -64,4 +64,10 @@ class WhisperRequestTest {
         }
         assertFalse(WhisperRequest.isPromptEcho(WhisperRequest.ENGLISH_PROMPT, "es"))
     }
+
+    @Test fun waitsLongerForLongerClipsUpToALimit() {
+        assertEquals(15_000L, WhisperRequest.timeoutMs(0))
+        assertEquals(20_000L, WhisperRequest.timeoutMs(80_000)) // 10 seconds of speech
+        assertEquals(45_000L, WhisperRequest.timeoutMs(10_000_000))
+    }
 }
