@@ -69,4 +69,8 @@
     <string name="mdm_translate_model_info">Chat model for translation. Blank = built-in.</string>
     <string name="mdm_photo_model">Photo model</string>
     <string name="mdm_photo_model_info">Image-reading chat model for photo translation. Blank = built-in.</string>
+    <string name="voice_engine_live">Voice engine: Live (test, Whisper backup)</string>
+    <string name="voice_engine_whisper">Voice engine: Whisper</string>
+    <string name="mic_noise_filter">Microphone: Noise filter</string>
+    <string name="mic_plain">Microphone: Plain</string>
 </resources>

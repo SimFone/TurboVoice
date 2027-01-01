@@ -19,24 +19,41 @@ class WhisperRequestTest {
         assertNull(WhisperRequest.whisperLanguage(null))
     }
 
-    @Test fun englishGetsLanguageAndPrompt() {
-        val f = WhisperRequest.formFields("en").toMap()
-        assertEquals("0", f["temperature"])
-        assertEquals("en", f["language"])
-        assertEquals(WhisperRequest.ENGLISH_PROMPT, f["initial_prompt"])
-    }
-
-    @Test fun otherLanguagesGetNoPrompt() {
-        val f = WhisperRequest.formFields("es").toMap()
-        assertEquals("es", f["language"])
-        assertFalse(f.containsKey("initial_prompt"))
+    @Test fun noPromptInAnyLanguage() {
+        val en = WhisperRequest.formFields("en").toMap()
+        assertEquals("0", en["temperature"])
+        assertEquals("en", en["language"])
+        assertFalse(en.containsKey("initial_prompt"))
+        assertFalse(WhisperRequest.formFields("es").toMap().containsKey("initial_prompt"))
     }
 
     @Test fun unknownLanguageIsLeftOut() {
         val f = WhisperRequest.formFields("xx").toMap()
         assertFalse(f.containsKey("language"))
-        assertFalse(f.containsKey("initial_prompt"))
         assertEquals("0", f["temperature"])
+    }
+
+    private fun seg(t: String, ns: Double? = 0.01, lp: Double? = -0.2, cr: Double? = 1.3) =
+        WhisperRequest.Segment(t, ns, lp, cr)
+
+    @Test fun dropsPiecesWhisperMarksAsNotSpeech() {
+        val pieces = listOf(seg(" Meet me at the store."), seg(" I'm a kid.", ns = 0.9, lp = -1.4))
+        assertEquals("Meet me at the store.", WhisperRequest.spokenText(" Meet me at the store. I'm a kid.", pieces))
+        assertEquals("", WhisperRequest.spokenText(" Thanks.", listOf(seg(" Thanks.", ns = 0.8, lp = -1.2))))
+    }
+
+    @Test fun dropsRepeatingPieces() {
+        val pieces = listOf(seg(" Hello."), seg(" la la la la la la la la", cr = 3.1))
+        assertEquals("Hello.", WhisperRequest.spokenText("Hello. la la la la la la la la", pieces))
+    }
+
+    @Test fun keepsTextWhenNothingIsDropped() {
+        val full = " Okay, see you at five."
+        assertEquals("Okay, see you at five.", WhisperRequest.spokenText(full, listOf(seg(" Okay,"), seg(" see you at five."))))
+        assertEquals("Okay, see you at five.", WhisperRequest.spokenText(full, emptyList()))
+        // Missing scores never drop a piece; a high no-speech score alone isn't enough.
+        assertEquals("Okay, see you at five.", WhisperRequest.spokenText(full, listOf(seg(full, ns = null, lp = null, cr = null))))
+        assertEquals("Okay, see you at five.", WhisperRequest.spokenText(full, listOf(seg(full, ns = 0.9, lp = -0.3))))
     }
 
     @Test fun dropsNoiseHallucinations() {
@@ -57,17 +74,9 @@ class WhisperRequestTest {
         }
     }
 
-    @Test fun dropsAReadBackOfThePrompt() {
-        assertTrue(WhisperRequest.isPromptEcho(WhisperRequest.ENGLISH_PROMPT, "en"))
-        for (t in listOf("Yes, see you.", "Is that okay?", "Hi, I'm texting you.")) {
-            assertFalse(t, WhisperRequest.isPromptEcho(t, "en"))
-        }
-        assertFalse(WhisperRequest.isPromptEcho(WhisperRequest.ENGLISH_PROMPT, "es"))
-    }
-
     @Test fun waitsLongerForLongerClipsUpToALimit() {
         assertEquals(15_000L, WhisperRequest.timeoutMs(0))
-        assertEquals(20_000L, WhisperRequest.timeoutMs(80_000)) // 10 seconds of speech
-        assertEquals(45_000L, WhisperRequest.timeoutMs(10_000_000))
+        assertEquals(20_000L, WhisperRequest.timeoutMs(10_000))
+        assertEquals(45_000L, WhisperRequest.timeoutMs(600_000))
     }
 }

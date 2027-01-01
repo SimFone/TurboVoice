@@ -7,9 +7,12 @@
 package com.turbovoice.app.voice
 
 import android.content.Context
+import android.media.MediaRecorder
 
 object VoiceSettings {
     private const val PREFS = "turbovoice_voice"
+    private const val KEY_ENGINE_LIVE = "voice_engine_live_v2"
+    private const val KEY_PLAIN_MIC = "voice_plain_mic"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -30,6 +33,28 @@ object VoiceSettings {
     fun current(context: Context): VoiceSetup = VoiceSetupStore.read(prefs(context))
 
     fun save(context: Context, setup: VoiceSetup) = VoiceSetupStore.write(prefs(context), setup)
+
+    /** Live engine (DeepInfra's streaming model, Whisper as backup) or Whisper only. This app
+     *  only, not part of the shared voice setup. Whisper by default (owner, 2026-12-31: didn't
+     *  like the live engine; it stays as an option). The pref key is new so an earlier "on"
+     *  default doesn't stick. */
+    fun usesLive(context: Context): Boolean = prefs(context).getBoolean(KEY_ENGINE_LIVE, false)
+
+    fun setUsesLive(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ENGINE_LIVE, on).apply()
+    }
+
+    /** The microphone: VOICE_COMMUNICATION (the call path, with the phone's noise filter; the
+     *  default) or plain MIC. Owner's request, 2026-12-31. */
+    fun micSource(context: Context): Int =
+        if (prefs(context).getBoolean(KEY_PLAIN_MIC, false)) MediaRecorder.AudioSource.MIC
+        else MediaRecorder.AudioSource.VOICE_COMMUNICATION
+
+    fun usesPlainMic(context: Context): Boolean = prefs(context).getBoolean(KEY_PLAIN_MIC, false)
+
+    fun setUsesPlainMic(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PLAIN_MIC, on).apply()
+    }
 
     /** Drops what the Groq version kept (the trusted number for SMS key texts). Harmless to run
      *  again. The old Internal storage/Turbo Key/groq_api_key.txt file is no longer read; the

@@ -75,6 +75,26 @@
             android:layout_marginBottom="8dp" />
 
         <Button
+            android:id="@+id/voiceEngineButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/settings_button_bg"
+            android:textColor="@android:color/white"
+            android:padding="12dp"
+            android:textAllCaps="false"
+            android:layout_marginBottom="8dp" />
+
+        <Button
+            android:id="@+id/micSourceButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/settings_button_bg"
+            android:textColor="@android:color/white"
+            android:padding="12dp"
+            android:textAllCaps="false"
+            android:layout_marginBottom="8dp" />
+
+        <Button
             android:id="@+id/setTriggerKeyButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

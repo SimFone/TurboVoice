@@ -97,20 +97,32 @@ If you press your trigger key in a text field before a key is set, it says “No
 
 Warning: the setup link and QR code only scramble the key so it doesn’t show as plain text. It is NOT encryption. Anyone with the link can get the key back, so treat the link and QR code like the key itself.
 
+**Voice engine** (button on the main screen):
+- **Whisper**, the default (whisper-large-v3-turbo). It is sent the recording, the phone's
+  language and nothing else: no example sentence, so it writes down what you said instead of
+  tidying it into full sentences. A clip with no speech in it isn't sent at all ("Didn't catch
+  that"), and any part of the answer that Whisper itself marks as "probably not speech" is left
+  out, so it doesn't type phrases you never said. Real short replies such as "Thank you." are
+  typed. Only the silence before you start speaking is cut, and recording goes on a quarter second after you let go, so the end is never cut off.
+- **Live (test)**: your voice streams to DeepInfra's live speech model while you hold the key,
+  the words so far show at the top of the screen, and the text is pasted when you let go.
+  English only; if it fails, the recording goes to Whisper.
+
+**Weak connection.** If the text hasn't arrived about 15 seconds after you let go (a little longer for long recordings), it stops waiting and says "Weak signal. Try again".
+
+**Microphone** (button on the main screen): **Noise filter** (the default) records through the
+phone's call path, which filters background noise; **Plain** uses the ordinary microphone. Try
+Plain if words get cut off or sound muffled.
+
 **Privacy.** What leaves the phone when you use voice typing: the recording of what you said,
-from pressing the trigger key to letting go, and the phone's language. Nothing else. It goes over
-an encrypted connection (HTTPS) to DeepInfra, or to your admin's server if one is set. DeepInfra
-says it keeps what you send in memory only while turning it into text, deletes it right after,
-and doesn't use it to train models
+from pressing the trigger key to letting go, and (Whisper) the phone's language. Nothing else.
+With the live engine the sound is streamed while you hold the key; with Whisper it is sent when
+you let go. Both go over an encrypted connection to DeepInfra, or to your admin's server if one
+is set. DeepInfra says it keeps what you send in memory only while turning it into text, deletes
+it right after, and doesn't use it to train models
 ([DeepInfra data privacy](https://docs.deepinfra.com/account/data-privacy)); that is DeepInfra's
 own statement. TurboVoice keeps nothing: the recording is deleted from the phone once the text
 comes back, and the text itself is never logged.
-
-**How voice is tuned** (the same as TurboType): it records through the phone's call microphone
-path, which filters background noise, and sends the phone's language and a short punctuated
-example so Whisper keeps punctuation and capitals. Short guesses Whisper makes on silence
-("Thanks for watching!", "I'm a kid.") are thrown away and show "Didn't catch that"; real short
-replies such as "Thank you." are typed. Only the silence at the start and end of a clip is cut.
 
 **One key for all the Turbo apps.** Set the voice key in any one of TurboType, TurboVoice, TurboText and TurboTranslate, and the others copy it: right away if they're running, otherwise the next time they're opened. Remove it in one, and it's removed in all. The newest change always wins.
 

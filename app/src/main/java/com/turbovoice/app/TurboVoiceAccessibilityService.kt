@@ -87,6 +87,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     }
     private var windowManager: WindowManager? = null
     private var statusOverlay: View? = null
+    private var overlayAutoHides = false
     private var vibrator: Vibrator? = null
 
     // Set when the lead-in space (see startRecording) was actually pasted,
@@ -256,7 +257,13 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     }
 
     private fun startRecording(focused: AccessibilityNodeInfo) {
-        isRecording = voiceHelper?.startRecording() ?: false
+        // Live engine: the words so far show on the overlay while the key is held; they are
+        // pasted only on release, when they're final.
+        isRecording = voiceHelper?.startRecording { words ->
+            if (isRecording && words.isNotBlank()) {
+                showStatusOverlay("Listening… " + com.turbovoice.app.voice.LiveProtocol.tail(words))
+            }
+        } ?: false
         if (isRecording) {
             vibrateShort()
             // Paste a single space right away, before the voice service has even been
@@ -450,6 +457,13 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
      *  first and skipping (rather than crashing/logging noise) when it's
      *  not yet granted avoids repeating that. */
     private fun showStatusOverlay(message: String, autoHideMs: Long? = null) {
+        // Live words update many times a second: change the text in place instead of
+        // rebuilding the window (only for a message that stays up).
+        val current = statusOverlay
+        if (autoHideMs == null && !overlayAutoHides && current is TextView) {
+            current.text = message
+            return
+        }
         removeStatusOverlay()
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -479,6 +493,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
             params.y = 60
             windowManager?.addView(tv, params)
             statusOverlay = tv
+            overlayAutoHides = autoHideMs != null
             if (autoHideMs != null) {
                 handler.postDelayed({ if (statusOverlay === tv) removeStatusOverlay() }, autoHideMs)
             }
