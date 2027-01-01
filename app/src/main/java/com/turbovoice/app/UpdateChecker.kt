@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
@@ -28,7 +30,7 @@ data class UpdateRelease(
 object UpdateChecker {
 
     private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/Ben-Showalter/TurboVoice/releases/latest"
+        "https://api.github.com/repos/SimFone/TurboVoice/releases/latest"
 
     /** How often the main screen checks on its own (see MainActivity.maybeCheckForUpdate). */
     const val CHECK_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
@@ -95,7 +97,7 @@ object UpdateChecker {
 
     /** Downloads [release]'s APK, replacing any earlier download, and returns the file. */
     fun download(context: Context, release: UpdateRelease): File {
-        val file = File(File(context.cacheDir, "updates"), "update.apk")
+        val file = File(File(updateCacheDir(context), "updates"), "update.apk")
         file.parentFile?.mkdirs()
         // github.com download links redirect (https -> https) to a CDN host,
         // which HttpURLConnection follows on its own.
@@ -114,13 +116,23 @@ object UpdateChecker {
         return file
     }
 
+    /** Below Android 7 the installer can't read content:// links, only a plain file outside the
+     *  app's private storage. The external cache needs no permission. */
+    private fun updateCacheDir(context: Context): File =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) context.cacheDir
+        else context.externalCacheDir ?: context.cacheDir
+
     /**
      * Hands [apk] to the system package installer. On Android 8+ the installer
      * itself asks the user to allow "Install unknown apps" for TurboVoice the
      * first time, then carries on with the install.
      */
     fun installIntent(context: Context, apk: File): Intent {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        } else {
+            Uri.fromFile(apk)
+        }
         @Suppress("DEPRECATION")
         return Intent(Intent.ACTION_INSTALL_PACKAGE)
             .setDataAndType(uri, "application/vnd.android.package-archive")
@@ -129,6 +141,10 @@ object UpdateChecker {
 
     fun isOnWifi(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            @Suppress("DEPRECATION")
+            return cm.activeNetworkInfo?.type == ConnectivityManager.TYPE_WIFI
+        }
         return cm.getNetworkCapabilities(cm.activeNetwork)
             ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }

@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -25,6 +24,9 @@ class MainActivity : AppCompatActivity() {
     /** Runs the update check/download off the main thread (see [maybeCheckForUpdate]). */
     private val updateLoader = BackgroundLoader()
 
+    /** Set when the user is sent to turn the service on, to offer help if it's still off. */
+    private var sentToAccessibilitySettings = false
+
     private val requestMicPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { refreshStatus() }
@@ -36,6 +38,7 @@ class MainActivity : AppCompatActivity() {
 
         statusText = findViewById(R.id.statusText)
         findViewById<Button>(R.id.openAccessibilityButton).setOnClickListener {
+            sentToAccessibilitySettings = true
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         findViewById<Button>(R.id.openOverlayButton).setOnClickListener {
@@ -66,7 +69,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, KeyCaptureActivity::class.java))
         }
         findViewById<Button>(R.id.clearTriggerKeyButton).setOnClickListener {
-            TriggerKeyStorage.setTriggerKeycode(this, -1)
+            TriggerKeyStorage.clear(this)
             Toast.makeText(this, "Trigger key cleared — voice input disabled until a new one is set", Toast.LENGTH_LONG).show()
             refreshStatus()
         }
@@ -80,7 +83,26 @@ class MainActivity : AppCompatActivity() {
         refreshStatus()
         // Another Turbo app or the MDM may have a newer voice setup.
         KeyShare.syncAsync(this) { changed -> if (changed && !isFinishing) refreshStatus() }
-        maybeCheckForUpdate()
+        // One prompt at a time: the update check waits for the next visit.
+        if (!maybeShowAccessibilityHelp()) maybeCheckForUpdate()
+    }
+
+    /** Back from Accessibility settings with the service still off: on some phones the switch
+     *  doesn't work, so say what does. Returns true if it was shown. */
+    private fun maybeShowAccessibilityHelp(): Boolean {
+        if (!sentToAccessibilitySettings) return false
+        sentToAccessibilitySettings = false
+        if (isAccessibilityServiceEnabled()) return false
+        var message = getString(R.string.accessibility_help)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            message = getString(R.string.accessibility_help_restricted) + "\n\n" + message
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.accessibility_help_title)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        return true
     }
 
     override fun onDestroy() {
@@ -93,18 +115,14 @@ class MainActivity : AppCompatActivity() {
             this, Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         val accessibilityOn = isAccessibilityServiceEnabled()
-        val overlayOn = Settings.canDrawOverlays(this)
+        val overlayOn = OverlayPermission.isGranted(this)
         val apiKeySet = VoiceSettings.hasApiKey(this)
         findViewById<Button>(R.id.voiceKeyButton).text = getString(
             R.string.voice_key_button,
             getString(if (apiKeySet) R.string.voice_key_set else R.string.voice_key_not_set),
         )
-        val triggerKeycode = TriggerKeyStorage.getTriggerKeycode(this)
-        val triggerDescription = if (triggerKeycode != null) {
-            KeyEvent.keyCodeToString(triggerKeycode)
-        } else {
-            "not set — voice input is disabled until one is chosen below"
-        }
+        val triggerDescription = TriggerKeyStorage.get(this)?.let { TriggerKeys.describe(it) }
+            ?: "not set — voice input is disabled until one is chosen below"
 
         statusText.text = buildString {
             append(if (micOn) "✓" else "✗").append(" Microphone permission granted\n")
@@ -113,7 +131,7 @@ class MainActivity : AppCompatActivity() {
             append(if (apiKeySet) "✓" else "✗").append(" Voice typing key set (Voice typing key, below)\n")
             append("Trigger key: ").append(triggerDescription).append("\n")
             append("Installed version: ").append(UpdateChecker.installedVersion(this@MainActivity)).append("\n\n")
-            append("How to use: tap into any text field in any app, then hold the trigger key, speak, and release. The transcribed text is pasted in at the cursor position.")
+            append("How to use: tap into any text field in any app, then hold the trigger key, speak, and release. The transcribed text is pasted in at the cursor position. Outside a text field, the trigger key does its normal job.")
         }
     }
 

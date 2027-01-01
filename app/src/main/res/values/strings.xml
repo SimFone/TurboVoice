@@ -3,7 +3,16 @@
     <string name="accessibility_service_description">Lets TurboVoice insert transcribed speech into whatever text field is currently focused, in whatever app is open — triggered by pressing your chosen trigger key, set from the app\'s main screen. It only acts on that press; it does not read or record anything otherwise.</string>
     <string name="set_trigger_key">Set Trigger Key</string>
     <string name="clear_trigger_key">Clear Trigger Key</string>
-    <string name="key_capture_prompt">Press the key you want to use as your trigger.\n\nPress Back to cancel.</string>
+    <string name="key_capture_prompt">Press the key you want to use as your trigger.\n\nThe Mic key is best. No Mic key? Try PTT, Camera or Volume Down.\n\nPress Back to cancel.</string>
+    <string name="key_needed_by_phone">That key is needed for typing or calls. Choose another.</string>
+    <string name="key_cant_identify">This phone doesn\'t say which button that is. Choose another.</string>
+    <string name="trigger_key_saved">Trigger key set: %1$s</string>
+    <string name="trigger_key_volume_up">Volume Up can lose the text field on some phones. If so, choose another key.</string>
+
+    <!-- Shown after a visit to Accessibility settings that left the service off. -->
+    <string name="accessibility_help_title">Accessibility is still off</string>
+    <string name="accessibility_help">If the switch won\'t stay on (Kyocera E4811), it has to be turned on from a computer. See \"Turn on accessibility from a computer\" at github.com/SimFone/TurboVoice.</string>
+    <string name="accessibility_help_restricted">If the switch is greyed out: go to phone Settings, Apps, TurboVoice, open the menu and choose \"Allow restricted settings\". Then try again.</string>
 
     <!-- In-app updates (UpdateChecker.kt, UpdatePrompt.kt) -->
     <string name="check_updates">Check for Updates</string>

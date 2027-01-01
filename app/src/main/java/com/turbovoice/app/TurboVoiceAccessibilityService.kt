@@ -13,7 +13,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
@@ -47,6 +46,10 @@ import com.turbovoice.app.voice.WhisperVoiceInputHelper
  *  pattern TurboText's own KeyButtonAccessibilityService already proved
  *  reliable on this device.
  *
+ *  The key is taken only while a text field is in focus. Anywhere else it
+ *  passes through untouched, so a Camera or volume key can be the trigger
+ *  and still do its normal job.
+ *
  *  Trigger: entirely user-selectable via MainActivity's "Set Trigger
  *  Key" button (see TriggerKeyStorage / KeyCaptureActivity, ported from
  *  TurboLaunch's own shortcut-key picker). No key is hardcoded and
@@ -63,7 +66,7 @@ import com.turbovoice.app.voice.WhisperVoiceInputHelper
  *  suggested default for users to pick, since nothing else on this
  *  device reacts to it and TurboText's own accessibility service
  *  listens for PTT specifically, not this button — but it's just a
- *  suggestion, not special-cased in code. Safe to consume outright and
+ *  suggestion. Safe to consume outright and
  *  start recording immediately on press rather than requiring a
  *  long-press debounce, since there's no competing normal function to
  *  accidentally interrupt. Confirmed working already in this same
@@ -99,6 +102,10 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
     private var lastTriggerUpAt = 0L
     private var bouncedTriggerDown = false
 
+    // Whether this service took the trigger key's last DOWN. Its repeats and UP go the same way,
+    // so no app ever sees half a press.
+    private var triggerTaken = false
+
     private var mdmReceiver: android.content.BroadcastReceiver? = null
 
     override fun onServiceConnected() {
@@ -124,63 +131,73 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
                     AccessibilityServiceInfo.DEFAULT
             notificationTimeout = 100
         }
-        Log.i(TAG, "TurboVoice accessibility service connected, watching for keycode(s) ${currentTriggerDescription()}")
+        Log.i(TAG, "TurboVoice accessibility service connected, watching for ${currentTriggerDescription()}")
     }
 
     /** True if [event] is the user's chosen trigger key. False (never
      *  triggers) if the user hasn't set one yet — there is no fallback
      *  default key. */
     private fun isTriggerKeyEvent(event: KeyEvent): Boolean {
-        val triggerKeycode = TriggerKeyStorage.getTriggerKeycode(this) ?: return false
-        return event.keyCode == triggerKeycode
+        val trigger = TriggerKeyStorage.get(this) ?: return false
+        return TriggerKeys.matches(trigger, event.keyCode, event.scanCode)
     }
 
-    private fun currentTriggerDescription(): String {
-        val triggerKeycode = TriggerKeyStorage.getTriggerKeycode(this)
-        return if (triggerKeycode != null) "keycode $triggerKeycode" else "none set"
-    }
+    private fun currentTriggerDescription(): String =
+        TriggerKeyStorage.get(this)?.let { TriggerKeys.describe(it) } ?: "none set"
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (setupOffered && handleSetupOffer(event)) return true
         if (!isTriggerKeyEvent(event)) return super.onKeyEvent(event)
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) triggerTaken = handleTriggerDown(event)
+            KeyEvent.ACTION_UP -> if (triggerTaken) {
+                triggerTaken = false
+                handleTriggerUp(event)
+                return true
+            }
+        }
+        return if (triggerTaken) true else super.onKeyEvent(event)
+    }
+
+    /** Returns true if this press is ours. It is only while a text field is in focus, so that
+     *  everywhere else the key keeps its normal job (Camera, Volume Down, …). */
+    private fun handleTriggerDown(event: KeyEvent): Boolean {
+        if (isRecording) return true
         if (isTurboTextForeground()) {
             // TurboText has its own built-in voice-to-text (its Soft-Right
             // key). Leaving this button completely alone while TurboText is
             // the app on screen avoids the two apps fighting over
             // RECORD_AUDIO and the focused field at the same time.
-            Log.i(TAG, "TurboText is foreground — not intercepting mic button")
-            return super.onKeyEvent(event)
+            Log.i(TAG, "TurboText is foreground — not intercepting the trigger key")
+            return false
         }
-        when (event.action) {
-            KeyEvent.ACTION_DOWN -> {
-                if (event.repeatCount == 0 && !isRecording &&
-                    event.eventTime - lastTriggerUpAt < VOICE_BOUNCE_MS
-                ) {
-                    Log.i(TAG, "ignored a Mic bounce ${event.eventTime - lastTriggerUpAt} ms after release")
-                    bouncedTriggerDown = true
-                } else if (event.repeatCount == 0 && !isRecording) {
-                    if (VoiceSettings.hasApiKey(this)) startRecording() else {
-                        KeyShare.syncAsync(this) // another Turbo app may have one; the next press uses it
-                        offerVoiceSetup()
-                    }
-                }
-            }
-            KeyEvent.ACTION_UP -> {
-                if (bouncedTriggerDown) {
-                    bouncedTriggerDown = false
-                } else {
-                    lastTriggerUpAt = event.eventTime
-                    if (isRecording) {
-                        stopRecordingAndInsert()
-                    }
-                }
-            }
+        if (event.eventTime - lastTriggerUpAt < VOICE_BOUNCE_MS) {
+            Log.i(TAG, "ignored a trigger key bounce ${event.eventTime - lastTriggerUpAt} ms after release")
+            bouncedTriggerDown = true
+            return true
         }
-        // Consume the key either way — this both stops it reaching
-        // whatever app is focused AND stops the button's normal
-        // (not-great-anyway) voice-assistant function, which is what
-        // makes it safe to repurpose.
+        val field = findFocusedEditableNode()
+        if (field == null) {
+            Log.i(TAG, "no focused editable field — leaving the trigger key alone")
+            return false
+        }
+        if (VoiceSettings.hasApiKey(this)) {
+            startRecording(field)
+        } else {
+            KeyShare.syncAsync(this) // another Turbo app may have one; the next press uses it
+            offerVoiceSetup()
+        }
+        field.recycle()
         return true
+    }
+
+    private fun handleTriggerUp(event: KeyEvent) {
+        if (bouncedTriggerDown) {
+            bouncedTriggerDown = false
+            return
+        }
+        lastTriggerUpAt = event.eventTime
+        if (isRecording) stopRecordingAndInsert()
     }
 
     /** While the setup offer shows: OK (DPAD_CENTER or ENTER) opens setup, both halves of the
@@ -238,13 +255,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun startRecording() {
-        val focused = findFocusedEditableNode()
-        if (focused == null) {
-            Log.i(TAG, "no focused editable field — not starting recording")
-            showStatusOverlay("No text field selected", autoHideMs = 1200)
-            return
-        }
+    private fun startRecording(focused: AccessibilityNodeInfo) {
         isRecording = voiceHelper?.startRecording() ?: false
         if (isRecording) {
             vibrateShort()
@@ -257,12 +268,11 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
             // makes the hint disappear the normal way. ACTION_PASTE (not
             // ACTION_SET_TEXT) is used so this lands at the cursor without
             // needing to read/reconstruct whatever's already in the field.
-            pastedLeadingSpace = pasteTextAtCursor(focused, " ")
+            pastedLeadingSpace = insertAtCursor(focused, " ")
             showStatusOverlay("Listening…")
         } else {
             showStatusOverlay("Couldn't start recording", autoHideMs = 1200)
         }
-        focused.recycle()
     }
 
     private fun stopRecordingAndInsert() {
@@ -312,7 +322,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         // Pastes at the cursor — lands right after the lead-in space from
         // startRecording, and (same as that space) doesn't need to read or
         // rebuild whatever text was already in the field.
-        val success = pasteTextAtCursor(node, text)
+        val success = insertAtCursor(node, text)
         if (success) vibrateShort()
         Log.i(TAG, "inserted transcribed text into focused field: success=$success")
         node.recycle()
@@ -346,19 +356,58 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Pastes [content] at the current cursor/selection via the clipboard,
-     *  preserving whatever the user actually had copied — this briefly
-     *  takes over the clipboard to do the paste, so the previous clip is
-     *  restored right after rather than being left clobbered. */
-    private fun pasteTextAtCursor(node: AccessibilityNodeInfo, content: String): Boolean {
+    /** Puts [content] at the current cursor/selection, keeping whatever the user had copied.
+     *  Normally pastes it via the clipboard, which is then restored. Android 10+ doesn't let a
+     *  background app read the clipboard, so it couldn't be restored: there the field's text is
+     *  set directly when it's certain what the field holds, and pasted otherwise. */
+    private fun insertAtCursor(node: AccessibilityNodeInfo, content: String): Boolean {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         val previousClip = clipboard.primaryClip
+        if (previousClip == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            setTextAtCursor(node, content)
+        ) return true
+        return pasteTextAtCursor(node, content, clipboard, previousClip)
+    }
+
+    /** Returns false, changing nothing, when the field's real text isn't certain. */
+    private fun setTextAtCursor(node: AccessibilityNodeInfo, content: String): Boolean {
+        if (node.isPassword) return false // reports dots, not its text
+        val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText
+        val edit = FieldEdit.insert(
+            node.text?.toString(), showingHint, node.textSelectionStart, node.textSelectionEnd, content,
+        ) ?: return false
+        return setFieldText(node, edit.text, edit.cursor)
+    }
+
+    private fun setFieldText(node: AccessibilityNodeInfo, text: String, cursor: Int): Boolean {
+        val textArgs = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, textArgs)) return false
+        val selectionArgs = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
+        }
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selectionArgs)
+        return true
+    }
+
+    private fun pasteTextAtCursor(
+        node: AccessibilityNodeInfo,
+        content: String,
+        clipboard: ClipboardManager,
+        previousClip: ClipData?,
+    ): Boolean {
         clipboard.setPrimaryClip(ClipData.newPlainText("turbovoice", content))
         val success = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         if (previousClip != null) {
             clipboard.setPrimaryClip(previousClip)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            clipboard.clearPrimaryClip()
+            try {
+                clipboard.clearPrimaryClip()
+            } catch (e: Exception) {
+                Log.w(TAG, "couldn't clear the clipboard", e) // some OEM builds refuse
+            }
         }
         return success
     }
@@ -374,15 +423,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         val cursor = node.textSelectionEnd
         if (text != null && cursor in 1..text.length && text[cursor - 1] == ' ') {
             val newText = text.removeRange(cursor - 1, cursor)
-            val setTextArgs = Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newText)
-            }
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, setTextArgs)
-            val selectionArgs = Bundle().apply {
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor - 1)
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor - 1)
-            }
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selectionArgs)
+            setFieldText(node, newText, cursor - 1)
         }
         node.recycle()
     }
@@ -412,7 +453,7 @@ class TurboVoiceAccessibilityService : AccessibilityService() {
         removeStatusOverlay()
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        } else if (Settings.canDrawOverlays(this)) {
+        } else if (OverlayPermission.isGranted(this)) {
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
         } else {

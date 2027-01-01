@@ -1,5 +1,10 @@
-This app provides a Speech-to-text feature for non-touch flip phones. (Kyocera and Sonim phones have been tested, but not all models are guaranteed to work.) Once installed properly: with the cursor in a text field, you can simply hold a button of your choice while talking, then when you let go, it transcribes it, then types it in.
-Instructions for installing on Kyocera E4610:
+This app provides a Speech-to-text feature for non-touch flip phones. (See [Phones](#phones) for which models work.) Once installed properly: with the cursor in a text field, you can simply hold a button of your choice while talking, then when you let go, it transcribes it, then types it in.
+
+**Download:** [latest release](https://github.com/SimFone/TurboVoice/releases/latest). New to this? The [phone owner's guide](https://github.com/SimFone/Flip-DumbPhoneGuide/blob/main/owners/README.md) explains installing apps, permissions and using a computer.
+
+The trigger key only records while the cursor is in a text field. Everywhere else it does its normal job, so you can pick the Camera key or Volume Down and still use it as usual. Keys needed for typing and calls (OK, the arrows, digits, `*`, `#`, Back/Clear, Menu, the soft keys, Call and End) can't be chosen.
+
+Instructions for installing on Kyocera E4610 (for other models, check [Phones](#phones) first):
 1.	Install TurboVoice by sideloading the APK or install directly from Android studio.
 2.	It should open right away with a page of setting’s to set.
 3.	Click on the “accessibility” button, scroll to “TurboVoice”, select, hit down key, then hit up key, then hit OK. Scroll down and click on the OK button.
@@ -9,6 +14,74 @@ Instructions for installing on Kyocera E4610:
 7.	Set the voice typing key (see below). Click on “Voice typing key”, then “Scan QR setup code” or “Paste setup link”. Check the number of characters, then click on “Save”.
 
  	This app is using DeepInfra’s Whisper Speech-to-text service (whisper-large-v3-turbo). One key works for TurboType, TurboVoice, TurboText and TurboTranslate, and one setup code (QR code or link) sets up all four apps.
+
+## Phones
+
+TurboVoice needs Android 5.1 or newer. "Used" means TurboVoice has run on that model. This version's checks are in [docs/test-notes.md](docs/test-notes.md). Each model name links to what we know about the phone.
+
+| Phone | Android | Status | Suggested trigger key | What's different |
+|---|---|---|---|---|
+| [Kyocera E4610](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/kyocera-e4610.md) | 7 | Used | Mic | Steps above. Overlay permission is needed for the "Listening…" message |
+| [Kyocera E4810](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/kyocera-e4810.md) | 9 | Used | Mic | Steps above; skip step 4 |
+| [Kyocera E4811](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/kyocera-e4811.md) | 10 | Being tested | Mic | Accessibility can't be turned on in Settings: [use a computer](#turn-on-accessibility-from-a-computer) |
+| [Sonim XP3 (XP3800)](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/sonim-xp3800.md) | 8.1 | Being tested | PTT | No Mic key |
+| [Sonim XP3plus (XP3900)](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/sonim-xp3plus.md) | 11 | Being tested | PTT | |
+| [Sonim XP5plus](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/sonim-xp5plus.md) | 11 | Untested | PTT, if it has one | |
+| [Sonim XP3plus 5G](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/sonim-xp3plus-5g.md) | 14 | Untested | PTT, if it has one | [Restricted settings](#android-13-and-newer) |
+| [Sonim XP5plus 5G](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/sonim-xp5plus-5g.md) | 15 | Untested | PTT, if it has one | [Restricted settings](#android-13-and-newer) |
+| [TIQ M5](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/tiq-m5.md) | 13 (some 12) | Untested | Volume Down | No Mic or PTT key. [Restricted settings](#android-13-and-newer) |
+| [Sonim XP5700](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/sonim-xp5700.md) | 5.1 | Untested | PTT, if it has one | Secure connections may fail on Android this old |
+| [LG Exalt LTE (VN220)](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/lg-exalt.md) | 6 (or 5) | ⚠ Probably won't install | | See below |
+| [LG Classic Flip](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/lg-classic.md) | unknown | ⚠ Probably won't install | | See below |
+| [Kyocera Cadence (S2720)](https://github.com/SimFone/agents-guide/blob/main/docs/profiles/kyocera-s2720.md) | unknown | ⚠ Probably won't install | | See below |
+
+⚠ The LG Exalt, LG Classic and Kyocera S2720 reportedly only install apps whose package name starts with certain prefixes, such as `com.android.cts`. TurboVoice's is `com.turbovoice.app`, so they should refuse it. This comes from forum posts and hasn't been tried.
+
+The "Draw over other apps" permission (step 4) only matters on Android 7 and 6, where it shows the "Listening…" message. Android 8 and newer don't need it, and Android 5 grants it at install.
+
+### Android 13 and newer
+
+The accessibility switch may be greyed out for apps you installed yourself. Go to **Settings > Apps > TurboVoice**, open the menu (the Menu key or ⋮), choose **Allow restricted settings**, then turn on accessibility. Or from a computer:
+```bash
+adb shell appops set com.turbovoice.app ACCESS_RESTRICTED_SETTINGS allow
+```
+
+### Set up from a computer
+
+These do the same as the steps on the phone. [Connecting a phone to adb](https://github.com/SimFone/Flip-DumbPhoneGuide/blob/main/owners/computer-setup.md) explains how to start.
+
+Microphone:
+```bash
+adb shell pm grant com.turbovoice.app android.permission.RECORD_AUDIO
+```
+Camera, for scanning a setup code:
+```bash
+adb shell pm grant com.turbovoice.app android.permission.CAMERA
+```
+Draw over other apps (Android 6 and 7 only):
+```bash
+adb shell appops set com.turbovoice.app SYSTEM_ALERT_WINDOW allow
+```
+Install unknown apps, for in-app updates (Android 8 and newer):
+```bash
+adb shell appops set com.turbovoice.app REQUEST_INSTALL_PACKAGES allow
+```
+
+### Turn on accessibility from a computer
+
+On the Kyocera E4811 this is the only way that works. It adds TurboVoice without turning off other apps' services. Paste it as one line.
+
+Windows:
+```bat
+adb shell "S=com.turbovoice.app/com.turbovoice.app.TurboVoiceAccessibilityService; C=$(settings get secure enabled_accessibility_services); case $C in *$S*) N=$C;; null|'') N=$S;; *) N=$C:$S;; esac; settings put secure enabled_accessibility_services $N; settings put secure accessibility_enabled 1"
+```
+Mac or Linux:
+```bash
+adb shell 'S=com.turbovoice.app/com.turbovoice.app.TurboVoiceAccessibilityService; C=$(settings get secure enabled_accessibility_services); case $C in *$S*) N=$C;; null|"") N=$S;; *) N=$C:$S;; esac; settings put secure enabled_accessibility_services $N; settings put secure accessibility_enabled 1'
+```
+Open TurboVoice afterwards: it should say "✓ Accessibility service enabled". Force-stopping the app turns the service off again. If the trigger key stops working after an update, turn the service off and on once.
+
+## Voice key
 
 How to get a DeepInfra key:
 1.	Sign up at deepinfra.com.
@@ -57,11 +130,6 @@ In Headwind's web panel: Configurations, your configuration, Application setting
 
 The MDM is just another way in: its values count when they change. A key changed on the phone afterwards stays until the MDM's value changes again.
 
-The camera permission can also be given with ADB:
-```bash
-adb shell pm grant com.turbovoice.app android.permission.CAMERA
-```
-
 The old Groq key file (Internal storage/Turbo Key/groq_api_key.txt) and the TURBOVOICE_SETUP: texts no longer do anything. The file can be deleted.
 
 ## In-app updates
@@ -70,7 +138,9 @@ TurboVoice updates itself from this repo's GitHub Releases, the same way FlipLau
 
 ## Publishing a release
 
-Installed copies read `https://api.github.com/repos/Ben-Showalter/TurboVoice/releases/latest` (see `UpdateChecker.kt`). Releases are published by hand: no CI is involved, and the signing key never leaves your machine.
+Versions up to 1.0.2 look for updates at the old address, `Ben-Showalter/TurboVoice`, and rely on GitHub redirecting it here. Never create a new repo with that name, or those phones stop getting updates.
+
+Installed copies read `https://api.github.com/repos/SimFone/TurboVoice/releases/latest` (see `UpdateChecker.kt`). Releases are published by hand: no CI is involved, and the signing key never leaves your machine.
 
 ### One-time: create the release signing key
 
@@ -101,3 +171,9 @@ keyPassword=...
 3. On GitHub, go to **Releases -> Draft a new release**. Create the tag `v<versionName>` (e.g. `v1.1`), attach `app-release.apk`, and click **Publish release**. Don't mark it as a draft or pre-release, because `releases/latest` skips those. The app compares that tag with its own `versionName`.
 
 The repo has to stay public: the app reads releases without logging in.
+
+## For developers
+
+- [Flip-DumbPhoneGuide](https://github.com/SimFone/Flip-DumbPhoneGuide/blob/main/AGENTS.md): how apps should behave on these phones. TurboVoice follows it where the two guides disagree, such as on soft keys.
+- [agents-guide](https://github.com/SimFone/agents-guide/blob/main/AGENTS.md): what each phone is ([profiles](https://github.com/SimFone/agents-guide/tree/main/docs/profiles)), plus security, testing and performance rules.
+- [CONTEXT.md](CONTEXT.md): the words this project uses.

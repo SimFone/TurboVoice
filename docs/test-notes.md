@@ -42,3 +42,26 @@ TurboTranslate) and open each once.
 | MDM: `voice_server` = `https://api.deepinfra.com/v1/openai`, `speech_model` = `openai/whisper-large-v3-turbo` | Dictation still works | |
 | MDM: clear `voice_server` | Back to the built-in service; dictation works | |
 | Look through every screen | No "DeepInfra" anywhere on the phone | |
+
+## Trigger key rules, older phones, no backup (2027-01-01)
+
+Not tested on a phone yet. Phones on hand: E4610, E4810, E4811, XP3800, XP3900 (XP3plus).
+
+| What to try | Phones | Expected | Result |
+|---|---|---|---|
+| Update from 1.0.2, keep the trigger key set before | all | Dictation still works without choosing the key again | |
+| Hold the trigger key with the cursor in a text field | all | Records and types, as before | |
+| Press it on the home screen and in an app with no text field | all | Does its normal job; no TurboVoice message | |
+| Set Camera as the trigger, then press it outside a text field | all | The camera opens | |
+| Set Volume Down as the trigger, then press it outside a text field | all | The volume goes down | |
+| Set SOS, then PTT; note the name in "Trigger key set: …" | Kyoceras, Sonims | Each records, and the other one doesn't | |
+| Hold PTT for 5 seconds while talking | XP3800, XP3900 | One recording, not cut off at the start | |
+| Try to set OK, a digit, Menu, a soft key, Call | all | "That key is needed for typing or calls"; the screen stays open | |
+| Back on that screen | all | Leaves without changing the key | |
+| Copy some text, dictate into an empty message, then paste | E4811, XP3900 | The copied text is still there (an empty field may still lose it) | |
+| Copy some text, dictate into the middle of a message, then paste | E4811, XP3900 | The dictated text is at the cursor and the copied text is still there | |
+| Dictate into an empty message | E4811, XP3900 | Only what you said: no "Type a message" hint in the text | |
+| Open Accessibility Settings, come back without turning it on | all | "Accessibility is still off", with the computer route | |
+| The README's accessibility command | E4811 | "✓ Accessibility service enabled" | |
+| Scan a QR setup code (older QR library now) | all | Reads it as before | |
+| Install and dictate | XP5700, if one turns up | Installs; note any "No internet" on a good connection | |

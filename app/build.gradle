@@ -19,7 +19,8 @@ android {
 
     defaultConfig {
         applicationId "com.turbovoice.app"
-        minSdk 24
+        // Android 5.1, for the Sonim XP5700.
+        minSdk 22
         targetSdk 33
         versionCode 1
         versionName "1.0"
@@ -67,7 +68,8 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     // QR setup codes (Flip-DumbPhoneGuide: ZXing core, Apache-2.0, never ML Kit), as in TurboCal
     // and TurboType.
-    implementation 'com.google.zxing:core:3.5.3'
+    // Stay on 3.3.x: 3.4 and later need Android 7.
+    implementation 'com.google.zxing:core:3.3.3'
 
     testImplementation 'junit:junit:4.13.2'
 }

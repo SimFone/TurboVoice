@@ -2,6 +2,7 @@ package com.turbovoice.app
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
@@ -9,10 +10,8 @@ import androidx.appcompat.app.AppCompatActivity
  *  that key" — a plain Activity rather than an actual AlertDialog, since
  *  a Dialog's own window can behave inconsistently for raw key capture
  *  across OEM builds (a lesson learned the hard way elsewhere in this
- *  project) — a full-screen Activity's onKeyDown is a much more direct,
- *  reliable way to intercept exactly one key press. Back is deliberately
- *  the one exception, kept free as a way to cancel out without setting
- *  anything, rather than captured like every other key. */
+ *  project). Back cancels. Keys the phone needs for typing and calls
+ *  (TriggerKeys) are refused with a message, and the screen stays open. */
 class KeyCaptureActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,13 +19,33 @@ class KeyCaptureActivity : AppCompatActivity() {
         setContentView(R.layout.activity_key_capture)
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            return super.onKeyDown(keyCode, event)
+    /** Here rather than in onKeyDown, so AppCompat never sees MENU and opens its own panel. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !isFinishing) {
+            capture(TriggerKey(event.keyCode, event.scanCode))
         }
-        TriggerKeyStorage.setTriggerKeycode(this, keyCode)
-        Toast.makeText(this, "Trigger key set: ${KeyEvent.keyCodeToString(keyCode)}", Toast.LENGTH_SHORT).show()
-        finish()
         return true
+    }
+
+    private fun capture(key: TriggerKey) {
+        when (TriggerKeys.check(key)) {
+            TriggerKeys.Choice.NEEDED_BY_PHONE -> showPrompt(R.string.key_needed_by_phone)
+            TriggerKeys.Choice.CANT_IDENTIFY -> showPrompt(R.string.key_cant_identify)
+            TriggerKeys.Choice.OK -> {
+                TriggerKeyStorage.set(this, key)
+                var message = getString(R.string.trigger_key_saved, TriggerKeys.describe(key))
+                if (key.keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+                    message += "\n" + getString(R.string.trigger_key_volume_up)
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                finish()
+            }
+        }
+    }
+
+    private fun showPrompt(reason: Int) {
+        findViewById<TextView>(R.id.keyCapturePrompt).text =
+            getString(reason) + "\n\n" + getString(R.string.key_capture_prompt)
     }
 }
