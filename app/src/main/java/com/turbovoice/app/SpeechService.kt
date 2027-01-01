@@ -12,7 +12,6 @@ import android.os.RemoteException
 import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognitionService
-import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import android.widget.Toast
@@ -28,7 +27,8 @@ import com.turbovoice.app.voice.WhisperVoiceInputHelper
 
 /**
  * TurboVoice as the phone's speech-to-text service: an app with its own voice button listens
- * through Android's SpeechRecognizer, and the words go back to that app. It needs the microphone
+ * through Android's SpeechRecognizer, and the words go back to that app. (Apps that open a "speak
+ * now" screen instead get SpeakActivity.) It needs the microphone
  * permission and a voice key, and no accessibility. Hold-to-talk
  * (TurboVoiceAccessibilityService) is separate and doesn't use this.
  *
@@ -65,7 +65,7 @@ class SpeechService : RecognitionService() {
             fail(listener, SpeechRecognizer.ERROR_CLIENT)
             return
         }
-        val request = Request.from(recognizerIntent)
+        val request = SpeechRequest.from(recognizerIntent)
         helper.language = request.language
         val started = helper.startRecording { words ->
             if (client === listener && request.partials && words.isNotBlank()) {
@@ -164,27 +164,6 @@ class SpeechService : RecognitionService() {
         WEAK_SIGNAL -> SpeechRecognizer.ERROR_NETWORK_TIMEOUT
         DIDNT_CATCH, TOO_SHORT -> SpeechRecognizer.ERROR_NO_MATCH
         else -> SpeechRecognizer.ERROR_SERVER
-    }
-
-    /** What the other app asked for. Its extras can be anything, so nothing here may throw. */
-    private class Request(val language: String?, val partials: Boolean, val quietMs: Long) {
-        companion object {
-            fun from(intent: Intent): Request = try {
-                val extras = intent.extras ?: Bundle()
-                @Suppress("DEPRECATION")
-                val quiet = extras.get(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS) as? Number
-                Request(
-                    // "en-US", "en_US" or "en"
-                    extras.getString(RecognizerIntent.EXTRA_LANGUAGE)
-                        ?.substringBefore('-')?.substringBefore('_')?.lowercase()?.takeIf { it.isNotBlank() },
-                    extras.getBoolean(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false),
-                    quiet?.toLong()?.coerceIn(1_000L, 10_000L) ?: SpeechEnd.QUIET_MS,
-                )
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "couldn't read the request's extras: ${e.javaClass.simpleName}")
-                Request(null, false, SpeechEnd.QUIET_MS)
-            }
-        }
     }
 
     companion object {

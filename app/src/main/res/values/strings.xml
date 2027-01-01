@@ -76,6 +76,17 @@
     <string name="other_apps_on">Voice for other apps: On</string>
     <string name="other_apps_off">Voice for other apps: Off</string>
 
+    <!-- "Speak now" screen for other apps (SpeakActivity.kt) -->
+    <string name="speak_listening">Listening</string>
+    <string name="speak_typing">Typing</string>
+    <string name="speak_needs_mic">Needs the microphone</string>
+    <string name="speak_no_recording">Couldn\'t start recording</string>
+    <string name="speak_off">Voice for other apps is off in TurboVoice</string>
+    <string name="speak_hint_listening">OK: done   Back: cancel</string>
+    <string name="speak_hint_retry">OK: try again   Back: cancel</string>
+    <string name="speak_hint_set_up">OK: set up   Back: cancel</string>
+    <string name="speak_hint_back">Back: cancel</string>
+
     <!-- Update notification and screen (UpdateNotice.kt, UpdateActivity.kt) -->
     <string name="update_channel">Updates</string>
     <string name="update_notice_title">TurboVoice update ready</string>

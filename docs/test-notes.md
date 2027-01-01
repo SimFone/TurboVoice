@@ -118,6 +118,8 @@ Test with accessibility off. Needs an app with its own voice button that uses An
 | The README's two adb commands | all | ✓ after opening TurboVoice again | |
 | Use the other app's voice button, talk, stop | all | The words arrive in that app about 2 seconds after you stop, plus sending | |
 | The same with TurboVoice not opened since a restart | XP3900 | Still hears you (not "no match") | |
+| Voice button in the texting app (com.dpadsms), which opens the "speak now" strip | all | A gray strip opens and listens at once; the words land in the message. Before this strip existed it said voice is unavailable (log, 2027-01-01) | |
+| The same: OK while talking; Back while talking | all | OK finishes at once; Back closes it and types nothing | |
 | Say nothing | all | The other app says nothing was heard, after about 7 seconds | |
 | Voice for other apps: Off | all | The other app says voice isn't working; hold-to-talk still works | |
 | Hold-to-talk with accessibility on | all | Exactly as before | |

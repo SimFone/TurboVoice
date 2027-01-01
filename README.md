@@ -148,11 +148,11 @@ The old Groq key file (Internal storage/Turbo Key/groq_api_key.txt) and the TURB
 
 TurboVoice is also a speech-to-text service that other apps can use. An app with its own voice button can listen through TurboVoice and get the words back. This doesn't need accessibility or a trigger key, only the microphone permission and a voice key. Hold-to-talk works the same as always, whether or not you use this.
 
-- It works only in apps that have a voice button of their own and listen inside their own screen. An app that opens a separate "speak now" window instead won't find TurboVoice.
+- It works only in apps that have a voice button of their own. Some apps listen inside their own screen. Others open TurboVoice's "speak now" strip at the top of the screen: talk, and it finishes by itself, or press OK when done. Back cancels.
 - Any app that is allowed to use the microphone can use it, and it uses your voice key's credit. **Voice for other apps** on the main screen turns it off.
 - The recording ends by itself about 2 seconds after you stop talking, or after a minute at most.
 
-Apps use the phone's default speech service. If the phone has none, Android picks one by itself. If the main screen shows "✗ Default speech service", it can be set from a computer. First see what it is now, in case you want to put it back:
+Apps that open the "speak now" strip need no more setup. If more than one app on the phone offers one, Android asks which to use. Apps that listen inside their own screen use the phone's default speech service. If the phone has none, Android picks one by itself. If the main screen shows "✗ Default speech service", it can be set from a computer. First see what it is now, in case you want to put it back:
 ```bash
 adb shell settings get secure voice_recognition_service
 ```
